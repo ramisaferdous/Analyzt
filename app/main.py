@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import Depends, FastAPI
 
 from app.config import Settings, get_settings
@@ -13,7 +15,9 @@ def create_app() -> FastAPI:
     )
 
     @app.get("/health", tags=["system"])
-    def health_check(cfg: Settings = Depends(get_settings)) -> dict[str, str]:
+    def health_check(
+        cfg: Annotated[Settings, Depends(get_settings)],
+    ) -> dict[str, str]:
         return {
             "status": "ok",
             "app": cfg.app_name,

@@ -1,0 +1,38 @@
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class IssueSeverity(str, Enum):
+    """Normalized severity levels across static analyzers."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class IssueCategory(str, Enum):
+    """Normalized issue categories for downstream RAG prompting."""
+
+    COMPLEXITY = "complexity"
+    SMELL = "smell"
+    STYLE = "style"
+    ERROR = "error"
+
+
+class Issue(BaseModel):
+    """Normalized static-analysis finding for a single code location."""
+
+    tool: str = Field(..., description="Analyzer that reported the issue (e.g. radon, pylint).")
+    rule_id: str = Field(..., description="Analyzer rule or rank identifier.")
+    category: IssueCategory
+    severity: IssueSeverity
+    file_path: str = Field(..., description="POSIX path relative to the analyzed root directory.")
+    line: int = Field(..., ge=1, description="1-based start line number.")
+    end_line: int | None = Field(default=None, ge=1, description="1-based end line number.")
+    symbol: str | None = Field(default=None, description="Function, method, or class name.")
+    message: str
+    score: float | None = Field(
+        default=None,
+        description="Optional numeric metric (e.g. cyclomatic complexity).",
+    )
