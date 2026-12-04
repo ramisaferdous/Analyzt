@@ -36,3 +36,13 @@ class Issue(BaseModel):
         default=None,
         description="Optional numeric metric (e.g. cyclomatic complexity).",
     )
+class CodeChunk(BaseModel):
+    """A self-contained slice of source code indexed for RAG retrieval."""
+
+    chunk_id: str = Field(..., description="Unique ID, e.g. path:start_line-end_line.")
+    file_path: str = Field(..., description="POSIX path relative to analyzed root.")
+    start_line: int = Field(..., ge=1)
+    end_line: int = Field(..., ge=1)
+    symbol: str | None = Field(default=None, description="Function or class name.")
+    kind: str = Field(..., description="Chunk origin: function, class, or window.")
+    content: str
