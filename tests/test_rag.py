@@ -1,4 +1,4 @@
-from app.services.vector_store import CodeVectorStore, OllamaEmbedder, _sanitize_collection_name
+from app.services.vector_store import _sanitize_collection_name
 
 
 def test_sanitize_collection_name_avoids_collisions() -> None:

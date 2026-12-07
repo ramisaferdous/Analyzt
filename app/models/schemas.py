@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class IssueSeverity(str, Enum):
@@ -57,3 +57,48 @@ class RefactorSuggestion(BaseModel):
     suggested_code: str
     unified_diff: str
     context_chunk_ids: list[str] = Field(default_factory=list)
+
+class JobStatus(str, Enum):
+    """Lifecycle states of an asynchronous analysis job."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class AnalyzeRequest(BaseModel):
+    """Request payload for starting a repository analysis."""
+
+    repo_url: str | None = Field(default=None, description="HTTPS or SSH Git repository URL.")
+    local_path: str | None = Field(default=None, description="Local directory path to analyze.")
+    min_complexity: int = Field(default=6, ge=1, le=50)
+    max_issues: int | None = Field(default=None, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def validate_exactly_one_target(self) -> "AnalyzeRequest":
+        """Require either repo_url or local_path, but not both."""
+        has_url = bool(self.repo_url and self.repo_url.strip())
+        has_path = bool(self.local_path and self.local_path.strip())
+        if has_url == has_path:
+            raise ValueError("Provide exactly one of 'repo_url' or 'local_path'.")
+        return self
+
+
+class AnalysisReport(BaseModel):
+    """Final aggregated static-analysis and RAG refactoring report."""
+
+    target: str
+    total_chunks: int
+    total_issues: int
+    issues: list[Issue] = Field(default_factory=list)
+    suggestions: list[RefactorSuggestion] = Field(default_factory=list)
+
+
+class JobResponse(BaseModel):
+    """Response model for job creation and status polling."""
+
+    job_id: str
+    status: JobStatus
+    error: str | None = None
+    report: AnalysisReport | None = None

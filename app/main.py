@@ -2,7 +2,9 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 
+from app.api.routes import router as analysis_router
 from app.config import Settings, get_settings
+from app.services.pipeline import JobStore
 
 
 def create_app() -> FastAPI:
@@ -13,6 +15,8 @@ def create_app() -> FastAPI:
         version="0.1.0",
         debug=settings.debug,
     )
+    app.state.job_store = JobStore()
+    app.include_router(analysis_router)
 
     @app.get("/health", tags=["system"])
     def health_check(

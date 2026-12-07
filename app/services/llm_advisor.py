@@ -32,11 +32,12 @@ def build_unified_diff(original: str, refactored: str, file_path: str) -> str:
 
 
 def _select_primary_chunk(issue: Issue, chunks: list[CodeChunk]) -> CodeChunk | None:
-    """Pick the chunk most likely containing the flagged line."""
-    for chunk in chunks:
-        if chunk.file_path == issue.file_path and chunk.start_line <= issue.line <= chunk.end_line:
+    """Pick the chunk in the same file most likely containing the flagged line."""
+    same_file = [c for c in chunks if c.file_path == issue.file_path]
+    for chunk in same_file:
+        if chunk.start_line <= issue.line <= chunk.end_line:
             return chunk
-    return chunks[0] if chunks else None
+    return same_file[0] if same_file else None
 
 
 def _parse_llm_json(raw_text: str) -> dict[str, str]:
@@ -76,8 +77,9 @@ class OllamaAdvisor:
 
     def _build_user_prompt(self, issue: Issue, chunks: list[CodeChunk]) -> str:
         context_blocks = "\n\n".join(
-            f"### {c.file_path}:{c.start_line}-{c.end_line} ({c.symbol or c.kind})\n```python\n{c.content}\n```"
-            for c in chunks
+           f"### {c.file_path}:{c.start_line}-{c.end_line} "
+           f"({c.symbol or c.kind})\n```python\n{c.content}\n```"
+           for c in chunks
         )
         return (
             f"Static-analysis finding:\n"
@@ -96,9 +98,10 @@ class OllamaAdvisor:
     ) -> RefactorSuggestion:
         """Ask Ollama for an explanation and refactored code, then compute a diff."""
         payload = {
-            "model": self.model,
+             "model": self.model,
             "stream": False,
             "format": "json",
+            "options": {"num_predict": 512},
             "messages": [
                 {"role": "system", "content": _SYSTEM_PROMPT},
                 {"role": "user", "content": self._build_user_prompt(issue, context_chunks)},

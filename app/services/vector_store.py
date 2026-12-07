@@ -91,7 +91,8 @@ class CodeVectorStore:
         collection = self._client.get_or_create_collection(name=safe_name)
 
         documents = [
-            f"# File: {c.file_path} ({c.start_line}-{c.end_line}) [{c.symbol or c.kind}]\n{c.content}"
+            f"# File: {c.file_path} ({c.start_line}-{c.end_line}) "
+            f"[{c.symbol or c.kind}]\n{c.content}"     
             for c in chunks
         ] 
 
@@ -118,43 +119,12 @@ class CodeVectorStore:
         )
         return len(chunks)
 
-    def query_for_issue(
-        self,
-        collection_name: str,
-        issue: Issue,
-        top_k: int = 4,
-    ) -> list[CodeChunk]:
-        """Retrieve the top-k code chunks most relevant to a static-analysis issue."""
-        safe_name = _sanitize_collection_name(collection_name)
-        collection = self._client.get_or_create_collection(name=safe_name)
-
-        count = collection.count()
-        if count == 0:
-            return []
-
-        query_text = (
-            f"File: {issue.file_path} Line: {issue.line} "
-            f"Symbol: {issue.symbol or 'unknown'} "
-            f"Category: {issue.category.value} Issue: {issue.message}"
-        )
-        query_embedding = self.embedder.embed([query_text])[0]
-        results = collection.query(
-            query_embeddings=[query_embedding],
-            n_results=min(top_k, count),
-        )
-
-#ChromaDB returns results in a nested structure because it supports querying multiple input embeddings at once.
+    
+    @staticmethod
+    def _extract_chunks(results: dict) -> list[CodeChunk]:
         ids = (results.get("ids") or [[]])[0]
-        metadatas = (results.get("metadatas") or [[]])[0] #0 extract the first result in the list
+        metadatas = (results.get("metadatas") or [[]])[0]
         documents = (results.get("documents") or [[]])[0]
-
-#as results are like this:
-  #results = {
-    #"ids": [["chunk_1", "chunk_2", "chunk_3"]],
-    #"metadatas": [ [ {"file_path": "main.py"},{"file_path": "user.py"}, {"file_path": "auth.py"} ] ],
-    #"documents": [ [  "def main(): pass","def create_user(): pass","def authenticate(): pass"  ]]
-    #}
-# tai we need to use idx jate prottek id wise result, metadata and doc rakha jai
 
         chunks: list[CodeChunk] = []
         for idx, chunk_id in enumerate(ids):
@@ -172,3 +142,53 @@ class CodeVectorStore:
                 )
             )
         return chunks
+
+
+    def query_for_issue(
+        self,
+        collection_name: str,
+        issue: Issue,
+        top_k: int = 4,
+    ) -> list[CodeChunk]:
+        """Retrieve same-file chunks first, then top-k cross-file context."""
+        safe_name = _sanitize_collection_name(collection_name)
+        collection = self._client.get_or_create_collection(name=safe_name)
+
+        count = collection.count()
+        if count == 0:
+            return []
+
+        query_text = (
+            f"File: {issue.file_path} Line: {issue.line} "
+            f"Symbol: {issue.symbol or 'unknown'} "
+            f"Category: {issue.category.value} Issue: {issue.message}"
+        )
+        query_embedding = self.embedder.embed([query_text])[0]
+
+        # 1. Prioritize chunks from the flagged file itself.
+        same_file_results = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=min(top_k, count),
+            where={"file_path": issue.file_path},
+        )
+        chunks = self._extract_chunks(same_file_results)
+        # Put the chunk covering the exact flagged line first.
+        chunks.sort(
+            key=lambda c: not (c.start_line <= issue.line <= c.end_line),
+        )
+
+        # 2. Fill any remaining slots with cross-file semantic matches.
+        if len(chunks) < top_k:
+            global_results = collection.query(
+                query_embeddings=[query_embedding],
+                n_results=min(top_k, count),
+            )
+            seen_ids = {c.chunk_id for c in chunks}
+            for candidate in self._extract_chunks(global_results):
+                if candidate.chunk_id not in seen_ids:
+                    chunks.append(candidate)
+                    seen_ids.add(candidate.chunk_id)
+                if len(chunks) >= top_k:
+                    break
+
+        return chunks[:top_k]
