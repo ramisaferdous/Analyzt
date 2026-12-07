@@ -1,0 +1,133 @@
+import difflib
+import json
+import logging
+import re
+
+import httpx
+
+from app.models.schemas import CodeChunk, Issue, RefactorSuggestion
+
+logger = logging.getLogger(__name__)
+
+_SYSTEM_PROMPT = (
+    "You are a senior software engineer performing a focused code review. "
+    "Given a static-analysis issue and relevant source code chunks, explain why the issue "
+    "matters and provide a clean, minimal refactored replacement for the target snippet. "
+    "Respond ONLY with valid JSON containing two keys: "
+    '"explanation" (string) and "refactored_code" (string).'
+)
+
+
+def build_unified_diff(original: str, refactored: str, file_path: str) -> str:
+    """Compute a unified diff between original and refactored code snippets."""
+    original_lines = original.splitlines(keepends=True)
+    refactored_lines = refactored.splitlines(keepends=True)
+    diff = difflib.unified_diff(
+        original_lines,
+        refactored_lines,
+        fromfile=f"a/{file_path}",
+        tofile=f"b/{file_path}",
+    )
+    return "".join(diff)
+
+
+def _select_primary_chunk(issue: Issue, chunks: list[CodeChunk]) -> CodeChunk | None:
+    """Pick the chunk most likely containing the flagged line."""
+    for chunk in chunks:
+        if chunk.file_path == issue.file_path and chunk.start_line <= issue.line <= chunk.end_line:
+            return chunk
+    return chunks[0] if chunks else None
+
+
+def _parse_llm_json(raw_text: str) -> dict[str, str]:
+    """Parse JSON from an LLM response, stripping optional markdown fences."""
+    cleaned = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*(.*?)\s*```", cleaned, flags=re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1).strip()
+
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return {
+                "explanation": str(parsed.get("explanation", "")).strip(),
+                "refactored_code": str(parsed.get("refactored_code", "")).strip(),
+            }
+    except json.JSONDecodeError:
+        logger.warning("LLM output was not valid JSON; returning raw text as explanation.")
+
+    return {"explanation": cleaned, "refactored_code": ""}
+
+
+class OllamaAdvisor:
+    """Communicates with LLM"""
+
+    def __init__(
+        self,
+        base_url: str = "http://localhost:11434",
+        model: str = "llama3.2",
+        timeout_seconds: int = 120,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+
+    def _build_user_prompt(self, issue: Issue, chunks: list[CodeChunk]) -> str:
+        context_blocks = "\n\n".join(
+            f"### {c.file_path}:{c.start_line}-{c.end_line} ({c.symbol or c.kind})\n```python\n{c.content}\n```"
+            for c in chunks
+        )
+        return (
+            f"Static-analysis finding:\n"
+            f"- Tool: {issue.tool} ({issue.rule_id})\n"
+            f"- Category / Severity: {issue.category.value} / {issue.severity.value}\n"
+            f"- Location: {issue.file_path}:{issue.line}\n"
+            f"- Symbol: {issue.symbol or 'N/A'}\n"
+            f"- Message: {issue.message}\n\n"
+            f"Retrieved code context:\n{context_blocks or '(no chunks retrieved)'}"
+        )
+
+    def suggest_refactor(
+        self,
+        issue: Issue,
+        context_chunks: list[CodeChunk],
+    ) -> RefactorSuggestion:
+        """Ask Ollama for an explanation and refactored code, then compute a diff."""
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "format": "json",
+            "messages": [
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {"role": "user", "content": self._build_user_prompt(issue, context_chunks)},
+            ],
+        }
+
+        if self._client is not None:
+            response = self._client.post(f"{self.base_url}/api/chat", json=payload)
+        else:
+            with httpx.Client(timeout=self.timeout_seconds) as client:
+                response = client.post(f"{self.base_url}/api/chat", json=payload)
+
+        response.raise_for_status()
+        content = str(response.json().get("message", {}).get("content", ""))
+        parsed = _parse_llm_json(content)
+
+        primary = _select_primary_chunk(issue, context_chunks)
+        original_code = primary.content if primary else ""
+        suggested_code = parsed["refactored_code"]
+        diff = (
+            build_unified_diff(original_code, suggested_code, issue.file_path)
+            if original_code and suggested_code
+            else ""
+        )
+
+        return RefactorSuggestion(
+            issue=issue,
+            explanation=parsed["explanation"] or "No explanation returned by model.",
+            suggested_code=suggested_code,
+            unified_diff=diff,
+            context_chunk_ids=[c.chunk_id for c in context_chunks],
+        )

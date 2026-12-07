@@ -36,6 +36,8 @@ class Issue(BaseModel):
         default=None,
         description="Optional numeric metric (e.g. cyclomatic complexity).",
     )
+
+    
 class CodeChunk(BaseModel):
     """A self-contained slice of source code indexed for RAG retrieval."""
 
@@ -46,3 +48,12 @@ class CodeChunk(BaseModel):
     symbol: str | None = Field(default=None, description="Function or class name.")
     kind: str = Field(..., description="Chunk origin: function, class, or window.")
     content: str
+
+class RefactorSuggestion(BaseModel):
+    """LLM-generated explanation and code diff for a single static-analysis issue."""
+
+    issue: Issue
+    explanation: str
+    suggested_code: str
+    unified_diff: str
+    context_chunk_ids: list[str] = Field(default_factory=list)
