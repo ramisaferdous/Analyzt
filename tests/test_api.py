@@ -97,3 +97,18 @@ def test_analyze_local_directory_end_to_end(tmp_path: Path) -> None:
     assert body["report"]["total_issues"] >= 1
     assert len(body["report"]["suggestions"]) >= 1
     assert body["report"]["suggestions"][0]["unified_diff"] != ""
+
+    
+    md_resp = client.get(f"/api/v1/jobs/{job_id}/report.md")
+    assert md_resp.status_code == 200
+    assert "text/markdown" in md_resp.headers["content-type"]
+    assert "# Code-Insight AI Report" in md_resp.text
+    assert "```diff" in md_resp.text
+    
+def test_export_markdown_returns_404_and_409_for_incomplete_jobs() -> None:
+    app = create_app()
+    pending_job = app.state.job_store.create()
+    client = TestClient(app)
+
+    assert client.get("/api/v1/jobs/missing/report.md").status_code == 404
+    assert client.get(f"/api/v1/jobs/{pending_job.job_id}/report.md").status_code == 409

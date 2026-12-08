@@ -1,11 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
 from app.config import Settings, get_settings
-from app.models.schemas import AnalyzeRequest, JobResponse
+from app.models.schemas import AnalyzeRequest, JobResponse, JobStatus
 from app.services.llm_advisor import OllamaAdvisor
 from app.services.pipeline import AnalysisPipeline, JobStore, execute_analysis_job
+from app.services.report_formatter import format_report_markdown
 from app.services.vector_store import CodeVectorStore, OllamaEmbedder
 
 router = APIRouter(prefix="/api/v1", tags=["analysis"])
@@ -67,3 +68,26 @@ def get_job_status(
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
     return job
+
+@router.get("/jobs/{job_id}/report.md")
+def export_job_markdown(
+    job_id: str,
+    job_store: Annotated[JobStore, Depends(get_job_store)],
+) -> Response:
+    """Export a completed analysis report as a downloadable Markdown file."""
+    job = job_store.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
+    if job.status != JobStatus.COMPLETED or job.report is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Report not available while job status is '{job.status.value}'.",
+        )
+
+    markdown = format_report_markdown(job.report)
+    filename = f"{job.report.target}-report.md"
+    return Response(
+        content=markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
