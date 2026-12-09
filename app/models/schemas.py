@@ -15,6 +15,8 @@ class IssueCategory(str, Enum):
     """Normalized issue categories for downstream RAG prompting."""
 
     COMPLEXITY = "complexity"
+    DUPLICATION = "duplication"
+    SOLID = "solid"
     SMELL = "smell"
     STYLE = "style"
     ERROR = "error"
