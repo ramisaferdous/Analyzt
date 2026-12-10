@@ -42,7 +42,7 @@ class OllamaEmbedder:
         all_embeddings: list[list[float]] = []
         for start in range(0, len(texts), batch_size):
             batch = [t[:4000] for t in texts[start : start + batch_size]]
-            payload = {"model": self.model, "input": batch}
+            payload = {"model": self.model, "input": batch, "keep_alive": 0}
 
             if self._client is not None:
                 response = self._client.post(f"{self.base_url}/api/embed", json=payload)

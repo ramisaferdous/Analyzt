@@ -11,10 +11,9 @@ logger = logging.getLogger(__name__)
 
 _SYSTEM_PROMPT = (
     "You are a senior software engineer performing a focused code review. "
-    "Given a static-analysis issue and relevant source code chunks, explain why the issue "
-    "matters and provide a clean, minimal refactored replacement for the target snippet. "
-    "Respond ONLY with valid JSON containing two keys: "
-    '"explanation" (string) and "refactored_code" (string).'
+    "Given a static-analysis issue and relevant source code, write a concise 2-3 sentence "
+    "explanation of why the issue matters, followed by ONE ```python code block containing "
+    "the minimal refactored replacement for the target function or class."
 )
 
 
@@ -41,24 +40,28 @@ def _select_primary_chunk(issue: Issue, chunks: list[CodeChunk]) -> CodeChunk | 
 
 
 def _parse_llm_json(raw_text: str) -> dict[str, str]:
-    """Parse JSON from an LLM response, stripping optional markdown fences."""
+    """Extract explanation and refactored code from either JSON or Markdown output."""
     cleaned = raw_text.strip()
-    fence_match = re.search(r"```(?:json)?\s*(.*?)\s*```", cleaned, flags=re.DOTALL)
-    if fence_match:
-        cleaned = fence_match.group(1).strip()
 
+    json_match = re.search(r"```json\s*(.*?)\s*```", cleaned, flags=re.DOTALL)
+    json_candidate = json_match.group(1).strip() if json_match else cleaned
     try:
-        parsed = json.loads(cleaned)
+        parsed = json.loads(json_candidate)
         if isinstance(parsed, dict):
             return {
                 "explanation": str(parsed.get("explanation", "")).strip(),
                 "refactored_code": str(parsed.get("refactored_code", "")).strip(),
             }
     except json.JSONDecodeError:
-        logger.warning("LLM output was not valid JSON; returning raw text as explanation.")
+        pass
+
+    code_match = re.search(r"```(?:python)?\s*(.*?)\s*```", cleaned, flags=re.DOTALL)
+    if code_match:
+        code = code_match.group(1).strip()
+        explanation = (cleaned[: code_match.start()] + cleaned[code_match.end() :]).strip()
+        return {"explanation": explanation, "refactored_code": code}
 
     return {"explanation": cleaned, "refactored_code": ""}
-
 
 class OllamaAdvisor:
     """Communicates with LLM"""
@@ -100,9 +103,9 @@ class OllamaAdvisor:
         payload = {
          "model": self.model,
          "stream": False,
-         "format": "json",
          "options": {
-             "num_predict": 768,
+             "num_ctx": 2048,
+             "num_predict": 400,
              "repeat_penalty": 1.15,
              "temperature": 0.2,
          },
