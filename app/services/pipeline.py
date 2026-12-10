@@ -85,15 +85,22 @@ class AnalysisPipeline:
         self.vector_store.index_chunks(collection_name, chunks)
 
         issue_limit = max_issues if max_issues is not None else self.settings.max_issues_for_llm
-        suggestions: list[RefactorSuggestion] = []
+        target_issues = issues[:issue_limit]
+        contexts = [
+             self.vector_store.query_for_issue(
+                 collection_name,
+                 issue,
+                 top_k=self.settings.top_k_context,
+             )
+             for issue in target_issues
+        ]
 
-        for issue in issues[:issue_limit]:
-            context = self.vector_store.query_for_issue(
-                collection_name,
-                issue,
-                top_k=self.settings.top_k_context,
-            )
-            suggestions.append(self.advisor.suggest_refactor(issue, context))
+        suggestions: list[RefactorSuggestion] = []
+        for issue, context in zip(target_issues, contexts, strict=True):
+            try:
+                suggestions.append(self.advisor.suggest_refactor(issue, context))
+            except Exception as exc:
+                logger.warning("LLM suggestion failed for %s:%s: %s", issue.file_path, issue.line, exc)
 
         return AnalysisReport(
             target=display_name,
@@ -135,4 +142,4 @@ def execute_analysis_job(
         job_store.update(job_id, status=JobStatus.FAILED, error=str(exc))
     finally:
         if target is not None:
-            target.cleanup()
+            target.cleanup() 

@@ -1,9 +1,9 @@
+import os
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
-
-from git import GitCommandError, Repo
 
 
 @dataclass(frozen=True)
@@ -52,16 +52,22 @@ def resolve_target(
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        Repo.clone_from(
-            safe_url,
-            dest,
-            depth=1,
-            env={"GIT_TERMINAL_PROMPT": "0"},
-            kill_after_timeout=clone_timeout_seconds,
+        subprocess.run(
+            ["git", "clone", "--depth", "1", "--", safe_url, str(dest)],
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            timeout=clone_timeout_seconds,
+            capture_output=True,
+            text=True,
+            check=True,
         )
-    except GitCommandError as exc:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         shutil.rmtree(dest, ignore_errors=True)
-        raise RuntimeError(f"Failed to clone repository: {exc.stderr or exc}") from exc
+        detail = (
+            exc.stderr.strip()
+            if isinstance(exc, subprocess.CalledProcessError) and exc.stderr
+            else str(exc)
+        )
+        raise RuntimeError(f"Failed to clone repository: {detail}") from exc
 
     repo_name = safe_url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git") or job_id
     return ResolvedTarget(path=dest, display_name=repo_name, cleanup_dir=dest)

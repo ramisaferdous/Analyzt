@@ -98,22 +98,28 @@ class OllamaAdvisor:
     ) -> RefactorSuggestion:
         """Ask Ollama for an explanation and refactored code, then compute a diff."""
         payload = {
-             "model": self.model,
-            "stream": False,
-            "format": "json",
-            "options": {"num_predict": 512},
-            "messages": [
-                {"role": "system", "content": _SYSTEM_PROMPT},
-                {"role": "user", "content": self._build_user_prompt(issue, context_chunks)},
-            ],
-        }
+         "model": self.model,
+         "stream": False,
+         "format": "json",
+         "options": {
+             "num_predict": 768,
+             "repeat_penalty": 1.15,
+             "temperature": 0.2,
+         },
+         "messages": [
+             {"role": "system", "content": _SYSTEM_PROMPT},
+             {"role": "user", "content": self._build_user_prompt(issue, context_chunks)},
+         ],
+     }
 
         if self._client is not None:
             response = self._client.post(f"{self.base_url}/api/chat", json=payload)
         else:
             with httpx.Client(timeout=self.timeout_seconds) as client:
                 response = client.post(f"{self.base_url}/api/chat", json=payload)
-
+        if response.is_error:
+             logger.error("Ollama /api/chat error %s: %s", response.status_code, response.text)
+        response.raise_for_status()
         response.raise_for_status()
         content = str(response.json().get("message", {}).get("content", ""))
         parsed = _parse_llm_json(content)

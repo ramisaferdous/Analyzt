@@ -34,24 +34,30 @@ class OllamaEmbedder:
         self.timeout_seconds = timeout_seconds
         self._client = client
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
+    def embed(self, texts: list[str], batch_size: int = 16) -> list[list[float]]:
         """Batch-embed texts via Ollama's /api/embed endpoint."""
         if not texts:
             return []
 
-        payload = {"model": self.model, "input": texts}
-        if self._client is not None:
-            response = self._client.post(f"{self.base_url}/api/embed", json=payload)
-        else:
-            with httpx.Client(timeout=self.timeout_seconds) as client:
-                response = client.post(f"{self.base_url}/api/embed", json=payload)
+        all_embeddings: list[list[float]] = []
+        for start in range(0, len(texts), batch_size):
+            batch = [t[:4000] for t in texts[start : start + batch_size]]
+            payload = {"model": self.model, "input": batch}
 
-        response.raise_for_status()
-        data = response.json()
-        embeddings = data.get("embeddings")
-        if not isinstance(embeddings, list) or len(embeddings) != len(texts):
-            raise ValueError("Unexpected response format from Ollama /api/embed")
-        return embeddings
+            if self._client is not None:
+                response = self._client.post(f"{self.base_url}/api/embed", json=payload)
+            else:
+                with httpx.Client(timeout=self.timeout_seconds) as client:
+                    response = client.post(f"{self.base_url}/api/embed", json=payload)
+
+            response.raise_for_status()
+            data = response.json()
+            embeddings = data.get("embeddings")
+            if not isinstance(embeddings, list) or len(embeddings) != len(batch):
+                raise ValueError("Unexpected response format from Ollama /api/embed")
+            all_embeddings.extend(embeddings)
+
+        return all_embeddings
 
 
 def _sanitize_collection_name(name: str) -> str:

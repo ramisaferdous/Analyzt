@@ -8,7 +8,6 @@ from pathlib import Path
 from radon.complexity import cc_rank, cc_visit
 
 from app.models.schemas import Issue, IssueCategory, IssueSeverity
-
 from app.services.duplicate_detector import detect_duplicates
 from app.services.solid_analyzer import check_solid_principles
 
