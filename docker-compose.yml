@@ -18,6 +18,9 @@ services:
       - TOP_K_CONTEXT=2
       - CHROMA_PERSIST_DIR=/app/data/chroma_db
       - WORK_DIR=/app/data/repos
+      - ALLOW_LOCAL_PATH=false
+      - APP_ENV=production
+      - DEBUG=false
     volumes:
       - chroma_data:/app/data/chroma_db
     depends_on:

@@ -123,7 +123,6 @@ class OllamaAdvisor:
         if response.is_error:
              logger.error("Ollama /api/chat error %s: %s", response.status_code, response.text)
         response.raise_for_status()
-        response.raise_for_status()
         content = str(response.json().get("message", {}).get("content", ""))
         parsed = _parse_llm_json(content)
 

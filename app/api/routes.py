@@ -46,6 +46,11 @@ def start_analysis(
     pipeline: Annotated[AnalysisPipeline, Depends(get_pipeline)],
 ) -> JobResponse:
     """Queue a repository analysis job and return its tracking ID."""
+    if payload.local_path and not cfg.allow_local_path:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Analyzing local paths is disabled on this server. Provide a repo_url.",
+        )
     job = job_store.create()
     background_tasks.add_task(
         execute_analysis_job,

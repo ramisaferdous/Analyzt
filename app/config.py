@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     max_issues_for_llm: int = 15
     clone_timeout_seconds: int = 60
 
+    # Analyzing arbitrary server paths is only safe on a developer machine.
+    # Set ALLOW_LOCAL_PATH=false for any publicly reachable deployment.
+    allow_local_path: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

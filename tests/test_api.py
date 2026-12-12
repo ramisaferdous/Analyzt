@@ -5,7 +5,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.api.routes import get_pipeline
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.main import create_app
 from app.services.llm_advisor import OllamaAdvisor
 from app.services.pipeline import AnalysisPipeline
@@ -112,3 +112,14 @@ def test_export_markdown_returns_404_and_409_for_incomplete_jobs() -> None:
 
     assert client.get("/api/v1/jobs/missing/report.md").status_code == 404
     assert client.get(f"/api/v1/jobs/{pending_job.job_id}/report.md").status_code == 409
+
+
+
+def test_local_path_rejected_when_disabled(tmp_path: Path) -> None:
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(allow_local_path=False)
+    client = TestClient(app)
+
+    resp = client.post("/api/v1/analyze", json={"local_path": str(tmp_path)})
+
+    assert resp.status_code == 403
