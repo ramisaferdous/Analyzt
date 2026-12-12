@@ -111,6 +111,7 @@ class CodeVectorStore:
                 "end_line": c.end_line,
                 "symbol": c.symbol or "",
                 "kind": c.kind,
+                "language": c.language,
                 "raw_content": c.content,
             }
             for c in chunks
@@ -144,6 +145,7 @@ class CodeVectorStore:
                     end_line=int(meta.get("end_line", 1)),
                     symbol=str(meta["symbol"]) if meta.get("symbol") else None,
                     kind=str(meta.get("kind", "window")),
+                    language=str(meta.get("language", "python")),
                     content=content,
                 )
             )

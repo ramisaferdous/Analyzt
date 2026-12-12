@@ -33,6 +33,7 @@ class Issue(BaseModel):
     line: int = Field(..., ge=1, description="1-based start line number.")
     end_line: int | None = Field(default=None, ge=1, description="1-based end line number.")
     symbol: str | None = Field(default=None, description="Function, method, or class name.")
+    language: str = Field(default="python", description="Source language of the flagged file.")
     message: str
     score: float | None = Field(
         default=None,
@@ -49,6 +50,7 @@ class CodeChunk(BaseModel):
     end_line: int = Field(..., ge=1)
     symbol: str | None = Field(default=None, description="Function or class name.")
     kind: str = Field(..., description="Chunk origin: function, class, or window.")
+    language: str = Field(default="python", description="Source language of the chunk.")
     content: str
 
 class RefactorSuggestion(BaseModel):
@@ -104,3 +106,5 @@ class JobResponse(BaseModel):
     status: JobStatus
     error: str | None = None
     report: AnalysisReport | None = None
+    progress_done: int = Field(default=0, ge=0, description="LLM suggestions attempted so far.")
+    progress_total: int = Field(default=0, ge=0, description="LLM suggestions planned.")

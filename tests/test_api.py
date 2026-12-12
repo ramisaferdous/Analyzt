@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.api.routes import get_pipeline
 from app.config import Settings, get_settings
 from app.main import create_app
+from app.services.job_store import SqlJobStore
 from app.services.llm_advisor import OllamaAdvisor
 from app.services.pipeline import AnalysisPipeline
 from app.services.vector_store import CodeVectorStore
@@ -123,3 +124,16 @@ def test_local_path_rejected_when_disabled(tmp_path: Path) -> None:
     resp = client.post("/api/v1/analyze", json={"local_path": str(tmp_path)})
 
     assert resp.status_code == 403
+
+
+def test_api_works_with_sql_job_store() -> None:
+    app = create_app()
+    app.state.job_store = SqlJobStore("sqlite://")
+    client = TestClient(app)
+
+    pending = app.state.job_store.create()
+    body = client.get(f"/api/v1/jobs/{pending.job_id}").json()
+
+    assert body["status"] == "pending"
+    assert body["progress_done"] == 0
+    assert client.get(f"/api/v1/jobs/{pending.job_id}/report.md").status_code == 409

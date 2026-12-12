@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # Set ALLOW_LOCAL_PATH=false for any publicly reachable deployment.
     allow_local_path: bool = True
 
+    # Leave unset for the in-memory job store (local dev). Example for production:
+    # postgresql+psycopg://user:password@postgres:5432/analyzt
+    database_url: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

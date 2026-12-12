@@ -4,8 +4,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 
 from app.config import Settings, get_settings
 from app.models.schemas import AnalyzeRequest, JobResponse, JobStatus
+from app.services.job_store import JobStore
 from app.services.llm_advisor import OllamaAdvisor
-from app.services.pipeline import AnalysisPipeline, JobStore, execute_analysis_job
+from app.services.pipeline import AnalysisPipeline, execute_analysis_job
 from app.services.report_formatter import format_report_markdown
 from app.services.vector_store import CodeVectorStore, OllamaEmbedder
 

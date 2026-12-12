@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 
 from app.api.routes import router as analysis_router
 from app.config import Settings, get_settings
-from app.services.pipeline import JobStore
+from app.services.job_store import create_job_store
 
 
 def create_app() -> FastAPI:
@@ -15,7 +15,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         debug=settings.debug,
     )
-    app.state.job_store = JobStore()
+    app.state.job_store = create_job_store(settings)
     app.include_router(analysis_router)
 
     @app.get("/health", tags=["system"])

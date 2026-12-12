@@ -1,17 +1,16 @@
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from threading import Lock
-from uuid import uuid4
 
 from app.config import Settings
 from app.models.schemas import (
     AnalysisReport,
     AnalyzeRequest,
-    JobResponse,
     JobStatus,
     RefactorSuggestion,
 )
 from app.services.chunker import chunk_directory
+from app.services.job_store import JobStore
 from app.services.llm_advisor import OllamaAdvisor
 from app.services.repo_loader import resolve_target
 from app.services.static_analyzer import analyze_directory
@@ -19,43 +18,10 @@ from app.services.vector_store import CodeVectorStore
 
 logger = logging.getLogger(__name__)
 
-
-class JobStore:
-    """Thread-safe in-memory store for analysis job state."""
-
-    def __init__(self) -> None:
-        self._jobs: dict[str, JobResponse] = {}
-        self._lock = Lock()
-
-    def create(self) -> JobResponse:
-        """Create and store a new pending job."""
-        job = JobResponse(job_id=uuid4().hex, status=JobStatus.PENDING)
-        with self._lock:
-            self._jobs[job.job_id] = job
-        return job
-
-    def get(self, job_id: str) -> JobResponse | None:
-        """Fetch a job by ID, or None if missing."""
-        with self._lock:
-            return self._jobs.get(job_id)
-
-    def update(
-        self,
-        job_id: str,
-        *,
-        status: JobStatus,
-        error: str | None = None,
-        report: AnalysisReport | None = None,
-    ) -> None:
-        """Update an existing job's status and result."""
-        with self._lock:
-            if job_id in self._jobs:
-                self._jobs[job_id] = JobResponse(
-                    job_id=job_id,
-                    status=status,
-                    error=error,
-                    report=report,
-                )
+# Called once static analysis and indexing finish: (report without suggestions, planned LLM count).
+StaticDoneCallback = Callable[[AnalysisReport, int], None]
+# Called after each LLM attempt: (attempted so far, planned total, suggestion or None on failure).
+ProgressCallback = Callable[[int, int, RefactorSuggestion | None], None]
 
 
 class AnalysisPipeline:
@@ -78,29 +44,51 @@ class AnalysisPipeline:
         collection_name: str,
         min_complexity: int = 6,
         max_issues: int | None = None,
+        on_static_done: StaticDoneCallback | None = None,
+        on_progress: ProgressCallback | None = None,
     ) -> AnalysisReport:
-        """Run the full analysis and RAG pipeline on a directory."""
+        """Run the full analysis and RAG pipeline on a directory.
+
+        Optional callbacks let callers publish partial results: all findings are available as
+        soon as static analysis ends, and each suggestion is reported the moment it finishes.
+        """
         issues = analyze_directory(target_dir, min_complexity=min_complexity)
         chunks = chunk_directory(target_dir, max_chunk_lines=self.settings.max_chunk_lines)
         self.vector_store.index_chunks(collection_name, chunks)
 
         issue_limit = max_issues if max_issues is not None else self.settings.max_issues_for_llm
         target_issues = issues[:issue_limit]
-        contexts = [
-             self.vector_store.query_for_issue(
-                 collection_name,
-                 issue,
-                 top_k=self.settings.top_k_context,
-             )
-             for issue in target_issues
-        ]
+        total = len(target_issues)
+
+        if on_static_done is not None:
+            on_static_done(
+                AnalysisReport(
+                    target=display_name,
+                    total_chunks=len(chunks),
+                    total_issues=len(issues),
+                    issues=issues,
+                    suggestions=[],
+                ),
+                total,
+            )
 
         suggestions: list[RefactorSuggestion] = []
-        for issue, context in zip(target_issues, contexts, strict=True):
+        for attempted, issue in enumerate(target_issues, start=1):
+            suggestion: RefactorSuggestion | None = None
             try:
-                suggestions.append(self.advisor.suggest_refactor(issue, context))
+                context = self.vector_store.query_for_issue(
+                    collection_name,
+                    issue,
+                    top_k=self.settings.top_k_context,
+                )
+                suggestion = self.advisor.suggest_refactor(issue, context)
+                suggestions.append(suggestion)
             except Exception as exc:
-                logger.warning("LLM suggestion failed for %s:%s: %s", issue.file_path, issue.line, exc)
+                logger.warning(
+                    "LLM suggestion failed for %s:%s: %s", issue.file_path, issue.line, exc
+                )
+            if on_progress is not None:
+                on_progress(attempted, total, suggestion)
 
         return AnalysisReport(
             target=display_name,
@@ -129,12 +117,21 @@ def execute_analysis_job(
             job_id=job_id,
             clone_timeout_seconds=settings.clone_timeout_seconds,
         )
+
+        def publish_findings(partial: AnalysisReport, planned: int) -> None:
+            job_store.update(job_id, report=partial, progress_total=planned)
+
+        def publish_progress(done: int, total: int, suggestion: RefactorSuggestion | None) -> None:
+            job_store.record_progress(job_id, done, total, suggestion)
+
         report = pipeline.analyze_path(
             target_dir=target.path,
             display_name=target.display_name,
             collection_name=f"{target.display_name}_{job_id[:8]}",
             min_complexity=request.min_complexity,
             max_issues=request.max_issues,
+            on_static_done=publish_findings,
+            on_progress=publish_progress,
         )
         job_store.update(job_id, status=JobStatus.COMPLETED, report=report)
     except Exception as exc:
@@ -142,4 +139,4 @@ def execute_analysis_job(
         job_store.update(job_id, status=JobStatus.FAILED, error=str(exc))
     finally:
         if target is not None:
-            target.cleanup() 
+            target.cleanup()
