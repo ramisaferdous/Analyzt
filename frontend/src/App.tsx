@@ -1,5 +1,7 @@
-import { type FormEvent, useEffect, useState } from "react";import { getJobStatus, getMarkdownReportUrl, startAnalysis } from "./api";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { getJobStatus, getMarkdownReportUrl, startAnalysis } from "./api";
 import { DiffViewer } from "./components/DiffViewer";
+import { ColdEmailCrowdHero } from "@/components/ui/cold-email-crowd-hero";
 import type { IssueCategory, JobResponse } from "./types";
 
 export default function App() {
@@ -10,6 +12,12 @@ export default function App() {
   const [job, setJob] = useState<JobResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<"all" | IssueCategory>("all");
+  const targetInputRef = useRef<HTMLInputElement>(null);
+
+  function scrollToAnalyzer() {
+    document.getElementById("analyzer")?.scrollIntoView({ behavior: "smooth" });
+    window.setTimeout(() => targetInputRef.current?.focus(), 350);
+  }
 
   const isRunning = job?.status === "pending" || job?.status === "running";
 
@@ -26,7 +34,7 @@ export default function App() {
     }, 2500);
 
     return () => window.clearInterval(timer);
-  }, [job, isRunning]);
+  }, [job?.job_id, isRunning]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -49,11 +57,13 @@ export default function App() {
     report?.issues.filter((i) => categoryFilter === "all" || i.category === categoryFilter) ?? [];
 
   return (
-    <div className="container">
-      <header className="header">
+    <>
+      <ColdEmailCrowdHero onStartAnalyze={scrollToAnalyzer} />
+      <main id="analyzer" className="container">
+        <header className="header">
         <div>
           <h1>Code-Insight AI</h1>
-          <p className="muted">Static analysis + local Ollama RAG code review</p>
+          <p className="muted">Static analysis and local Ollama RAG code review</p>
         </div>
         {job?.status === "completed" && (
           <a className="btn-secondary" href={getMarkdownReportUrl(job.job_id)} download>
@@ -63,10 +73,11 @@ export default function App() {
       </header>
 
       <form className="card form-grid" onSubmit={handleSubmit}>
-        <div className="tabs">
+        <div className="tabs" role="group" aria-label="Target source type">
           <button
             type="button"
             className={mode === "local" ? "tab active" : "tab"}
+            aria-pressed={mode === "local"}
             onClick={() => setMode("local")}
           >
             Local Path
@@ -74,24 +85,32 @@ export default function App() {
           <button
             type="button"
             className={mode === "repo" ? "tab active" : "tab"}
+            aria-pressed={mode === "repo"}
             onClick={() => setMode("repo")}
           >
             Git Repo URL
           </button>
         </div>
 
+        <label htmlFor="target-input" className="sr-only">
+          {mode === "repo" ? "Git repository URL" : "Local directory path"}
+        </label>
         <input
+          ref={targetInputRef}
+          id="target-input"
           type="text"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
           placeholder={mode === "repo" ? "https://github.com/org/repo" : "D:\\path\\to\\project"}
+          aria-required="true"
           required
         />
 
         <div className="controls">
-          <label>
+          <label htmlFor="min-complexity-input">
             Min Complexity
             <input
+              id="min-complexity-input"
               type="number"
               min={1}
               max={50}
@@ -99,9 +118,10 @@ export default function App() {
               onChange={(e) => setMinComplexity(Number(e.target.value))}
             />
           </label>
-          <label>
+          <label htmlFor="max-issues-input">
             Max AI Suggestions
             <input
+              id="max-issues-input"
               type="number"
               min={1}
               max={20}
@@ -110,23 +130,31 @@ export default function App() {
             />
           </label>
           <button type="submit" className="btn-primary" disabled={isRunning}>
-            {isRunning ? `Analyzing (${job?.status})...` : "Analyze Code"}
+            {isRunning ? `Analyzing (${job?.status})…` : "Analyze Code"}
           </button>
         </div>
       </form>
 
-      {error && <div className="banner error">{error}</div>}
-      {job?.status === "failed" && <div className="banner error">Job failed: {job.error}</div>}
+      {error && (
+        <div className="banner error" role="alert">
+          {error}
+        </div>
+      )}
+      {job?.status === "failed" && (
+        <div className="banner error" role="alert">
+          Job failed: {job.error}
+        </div>
+      )}
       {isRunning && (
-        <div className="banner info">
-          Job <code>{job?.job_id}</code> is <strong>{job?.status}</strong> — running analyzers &
-          Ollama RAG...
+        <div className="banner info" role="status" aria-live="polite">
+          Job <code>{job?.job_id}</code> is <strong>{job?.status}</strong>, running analyzers and
+          Ollama RAG…
         </div>
       )}
 
       {report && (
         <>
-          <section className="stats">
+          <section className="stats" aria-label="Analysis summary">
             <div className="card stat">
               <span>Target</span>
               <strong>{report.target}</strong>
@@ -145,28 +173,36 @@ export default function App() {
             </div>
           </section>
 
-          <section className="section">
+          <section id="suggestions" className="section">
             <h2>AI Refactoring Suggestions</h2>
-            {report.suggestions.map((s, idx) => (
-              <article key={idx} className="card suggestion">
-                <div className="suggestion-head">
-                  <code>
-                    {s.issue.file_path}:{s.issue.line}
-                  </code>
-                  <span className={`badge ${s.issue.severity}`}>{s.issue.severity}</span>
-                  <span className="badge neutral">{s.issue.category}</span>
-                </div>
-                <p className="finding">{s.issue.message}</p>
-                <p>{s.explanation}</p>
-                <DiffViewer diff={s.unified_diff} fallbackCode={s.suggested_code} />
-              </article>
-            ))}
+            {report.suggestions.length === 0 ? (
+              <p className="muted">No AI refactoring suggestions were generated for this run.</p>
+            ) : (
+              report.suggestions.map((s, idx) => (
+                <article key={idx} className="card suggestion">
+                  <div className="suggestion-head">
+                    <code>
+                      {s.issue.file_path}:{s.issue.line}
+                    </code>
+                    <span className={`badge ${s.issue.severity}`}>{s.issue.severity}</span>
+                    <span className="badge neutral">{s.issue.category}</span>
+                  </div>
+                  <p className="finding">{s.issue.message}</p>
+                  <p>{s.explanation}</p>
+                  <DiffViewer diff={s.unified_diff} fallbackCode={s.suggested_code} />
+                </article>
+              ))
+            )}
           </section>
 
-          <section className="section">
+          <section id="findings" className="section">
             <div className="section-head">
               <h2>All Findings ({filteredIssues.length})</h2>
+              <label htmlFor="category-filter" className="sr-only">
+                Filter findings by category
+              </label>
               <select
+                id="category-filter"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value as "all" | IssueCategory)}
               >
@@ -181,13 +217,14 @@ export default function App() {
             </div>
             <div className="card table-wrap">
               <table>
+                <caption className="sr-only">Static-analysis findings</caption>
                 <thead>
                   <tr>
-                    <th>Severity</th>
-                    <th>Category</th>
-                    <th>Tool / Rule</th>
-                    <th>Location</th>
-                    <th>Message</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Tool / Rule</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Message</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -214,6 +251,7 @@ export default function App() {
           </section>
         </>
       )}
-    </div>
+      </main>
+    </>
   );
 }
