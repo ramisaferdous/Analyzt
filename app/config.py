@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # postgresql+psycopg://user:password@postgres:5432/analyzt
     database_url: str | None = None
 
+    # Setting REDIS_URL sends jobs to a Celery worker (requires DATABASE_URL so the API and
+    # worker share job state). Leave unset to run jobs inside the API process.
+    redis_url: str | None = None
+    celery_queue: str = "analysis"
+    job_timeout_seconds: int = 900
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

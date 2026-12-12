@@ -6,6 +6,7 @@ from typing import Protocol
 
 import chromadb
 import httpx
+from chromadb.api import ClientAPI
 
 from app.models.schemas import CodeChunk, Issue
 
@@ -81,12 +82,20 @@ class CodeVectorStore:
         persist_dir: str | Path | None = "./data/chroma_db",
     ) -> None:
         self.embedder = embedder
-        if persist_dir is None:
-            self._client = chromadb.EphemeralClient()
-        else:
-            path = Path(persist_dir)
-            path.mkdir(parents=True, exist_ok=True)
-            self._client = chromadb.PersistentClient(path=str(path))
+        self._persist_dir = persist_dir
+        self._chroma: ClientAPI | None = None
+
+    @property
+    def _client(self) -> ClientAPI:
+        """Open the Chroma client on first use (the API process may never need it)."""
+        if self._chroma is None:
+            if self._persist_dir is None:
+                self._chroma = chromadb.EphemeralClient()
+            else:
+                path = Path(self._persist_dir)
+                path.mkdir(parents=True, exist_ok=True)
+                self._chroma = chromadb.PersistentClient(path=str(path))
+        return self._chroma
 
     def index_chunks(self, collection_name: str, chunks: list[CodeChunk]) -> int:
         """Embed and upsert code chunks into a Chroma collection."""

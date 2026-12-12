@@ -1,14 +1,17 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
 from app.config import Settings, get_settings
 from app.models.schemas import AnalyzeRequest, JobResponse, JobStatus
+from app.services.factory import build_pipeline
 from app.services.job_store import JobStore
-from app.services.llm_advisor import OllamaAdvisor
 from app.services.pipeline import AnalysisPipeline, execute_analysis_job
 from app.services.report_formatter import format_report_markdown
-from app.services.vector_store import CodeVectorStore, OllamaEmbedder
+from app.worker import run_analysis
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["analysis"])
 
@@ -20,18 +23,7 @@ def get_job_store(request: Request) -> JobStore:
 
 def get_pipeline(cfg: Annotated[Settings, Depends(get_settings)]) -> AnalysisPipeline:
     """Build the default AnalysisPipeline wired to local ChromaDB and Ollama."""
-    embedder = OllamaEmbedder(
-        base_url=cfg.ollama_base_url,
-        model=cfg.ollama_embed_model,
-        timeout_seconds=cfg.ollama_timeout_seconds,
-    )
-    vector_store = CodeVectorStore(embedder=embedder, persist_dir=cfg.chroma_persist_dir)
-    advisor = OllamaAdvisor(
-        base_url=cfg.ollama_base_url,
-        model=cfg.ollama_chat_model,
-        timeout_seconds=cfg.ollama_timeout_seconds,
-    )
-    return AnalysisPipeline(settings=cfg, vector_store=vector_store, advisor=advisor)
+    return build_pipeline(cfg)
 
 
 @router.post(
@@ -53,14 +45,32 @@ def start_analysis(
             detail="Analyzing local paths is disabled on this server. Provide a repo_url.",
         )
     job = job_store.create()
-    background_tasks.add_task(
-        execute_analysis_job,
-        job.job_id,
-        payload,
-        cfg,
-        job_store,
-        pipeline,
-    )
+    if cfg.redis_url:
+        try:
+            run_analysis.apply_async(
+                args=[job.job_id, payload.model_dump()],
+                queue=cfg.celery_queue,
+            )
+        except Exception as exc:
+            logger.exception("Could not enqueue job %s", job.job_id)
+            job_store.update(
+                job.job_id,
+                status=JobStatus.FAILED,
+                error="Could not enqueue the job: the task queue is unavailable.",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Job queue is unavailable. Please try again shortly.",
+            ) from exc
+    else:
+        background_tasks.add_task(
+            execute_analysis_job,
+            job.job_id,
+            payload,
+            cfg,
+            job_store,
+            pipeline,
+        )
     return job
 
 

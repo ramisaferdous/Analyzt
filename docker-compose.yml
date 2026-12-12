@@ -1,3 +1,17 @@
+x-analyzt-env: &analyzt-env
+  OLLAMA_BASE_URL: http://ollama:11434
+  OLLAMA_CHAT_MODEL: llama3.2:1b
+  OLLAMA_EMBED_MODEL: nomic-embed-text
+  OLLAMA_TIMEOUT_SECONDS: "300"
+  TOP_K_CONTEXT: "2"
+  CHROMA_PERSIST_DIR: /app/data/chroma_db
+  WORK_DIR: /app/data/repos
+  ALLOW_LOCAL_PATH: "false"
+  APP_ENV: production
+  DEBUG: "false"
+  DATABASE_URL: postgresql+psycopg://analyzt:${POSTGRES_PASSWORD:-analyzt}@postgres:5432/analyzt
+  REDIS_URL: redis://redis:6379/0
+
 services:
   ollama:
     image: ollama/ollama
@@ -6,25 +20,54 @@ services:
     volumes:
       - ollama_data:/root/.ollama
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: analyzt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-analyzt}
+      POSTGRES_DB: analyzt
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analyzt -d analyzt"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     build: .
     ports:
       - "8000:8000"
-    environment:
-      - OLLAMA_BASE_URL=http://ollama:11434
-      - OLLAMA_CHAT_MODEL=llama3.2:1b
-      - OLLAMA_EMBED_MODEL=nomic-embed-text
-      - OLLAMA_TIMEOUT_SECONDS=300
-      - TOP_K_CONTEXT=2
-      - CHROMA_PERSIST_DIR=/app/data/chroma_db
-      - WORK_DIR=/app/data/repos
-      - ALLOW_LOCAL_PATH=false
-      - APP_ENV=production
-      - DEBUG=false
+    environment: *analyzt-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    # One job at a time per worker: CPU Ollama handles one request at a time.
+    # Scale out with: docker compose up --scale worker=3
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info", "--concurrency=1", "-Q", "analysis"]
+    environment: *analyzt-env
     volumes:
       - chroma_data:/app/data/chroma_db
     depends_on:
-      - ollama
+      ollama:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -36,3 +79,4 @@ services:
 volumes:
   ollama_data:
   chroma_data:
+  postgres_data:

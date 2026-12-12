@@ -2,6 +2,8 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx
+
 from app.config import Settings
 from app.models.schemas import (
     AnalysisReport,
@@ -17,6 +19,9 @@ from app.services.static_analyzer import analyze_directory
 from app.services.vector_store import CodeVectorStore
 
 logger = logging.getLogger(__name__)
+
+# Network failures talking to Ollama are worth retrying; everything else is a real failure.
+TRANSIENT_ERRORS: tuple[type[Exception], ...] = (httpx.TransportError,)
 
 # Called once static analysis and indexing finish: (report without suggestions, planned LLM count).
 StaticDoneCallback = Callable[[AnalysisReport, int], None]
@@ -105,8 +110,13 @@ def execute_analysis_job(
     settings: Settings,
     job_store: JobStore,
     pipeline: AnalysisPipeline,
+    raise_transient: bool = False,
 ) -> None:
-    """Background worker entrypoint that runs a queued analysis job."""
+    """Run a queued analysis job, recording success or failure on the job.
+
+    With raise_transient=True, transient network errors are re-raised (job left RUNNING) so a
+    task queue can retry; otherwise every error marks the job FAILED.
+    """
     job_store.update(job_id, status=JobStatus.RUNNING)
     target = None
     try:
@@ -135,6 +145,9 @@ def execute_analysis_job(
         )
         job_store.update(job_id, status=JobStatus.COMPLETED, report=report)
     except Exception as exc:
+        if raise_transient and isinstance(exc, TRANSIENT_ERRORS):
+            logger.warning("Job %s hit a transient error, will retry: %s", job_id, exc)
+            raise
         logger.exception("Analysis job %s failed", job_id)
         job_store.update(job_id, status=JobStatus.FAILED, error=str(exc))
     finally:

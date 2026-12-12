@@ -46,6 +46,21 @@ docker compose exec ollama ollama pull nomic-embed-text
 docker compose exec ollama ollama pull llama3.2:1b
 ```
 
+## Scaling: Celery + Redis + PostgreSQL
+
+By default jobs run inside the API process with an in-memory job store, which is perfect for local development. For a production-style deployment, set `DATABASE_URL` and `REDIS_URL` (see `.env.example`); `docker compose up --build` does this for you:
+
+```
+ Browser -> nginx -> FastAPI --(enqueue)--> Redis --> Celery worker(s) --> Ollama
+                        |                                   |
+                        +------------- PostgreSQL <---------+   (job state + partial results)
+```
+
+- **Durable jobs:** state lives in PostgreSQL, so API restarts and multiple API instances are safe.
+- **Live results:** each suggestion is saved the moment the LLM finishes it; the UI shows them while the job is still running.
+- **Horizontal scaling:** `docker compose up --scale worker=3`. Workers take one job at a time and retry transient Ollama connection errors with exponential backoff.
+- **Fail-safe API:** if the queue is down, `POST /api/v1/analyze` returns `503` instead of silently losing the job.
+
 ## API Endpoints
 
 - `GET /health` — Service & Ollama config health check

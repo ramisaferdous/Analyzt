@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from sqlalchemy import JSON, DateTime, Integer, String, Text, create_engine, select
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -165,7 +166,14 @@ class SqlJobStore(JobStore):
             engine_kwargs["pool_pre_ping"] = True
         self._engine = create_engine(url, **engine_kwargs)
         self._sessions = sessionmaker(self._engine, expire_on_commit=False)
-        _Base.metadata.create_all(self._engine)
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        """Create tables; tolerate the API and worker racing to do it on first boot."""
+        try:
+            _Base.metadata.create_all(self._engine)
+        except (IntegrityError, DBAPIError):
+            _Base.metadata.create_all(self._engine)  # the other process won; now a no-op
 
     def create(self) -> JobResponse:
         row = JobRow(job_id=uuid4().hex, status=JobStatus.PENDING.value)
