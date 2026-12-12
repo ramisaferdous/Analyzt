@@ -1,1 +1,1 @@
-"""HTTP API routes for Code-Insight AI."""
+"""HTTP API routes for Analyzt AI."""

@@ -62,7 +62,7 @@ export default function App() {
       <main id="analyzer" className="container">
         <header className="header">
         <div>
-          <h1>Code-Insight AI</h1>
+          <h1>Analyzt AI</h1>
           <p className="muted">Static analysis and local Ollama RAG code review</p>
         </div>
         {job?.status === "completed" && (

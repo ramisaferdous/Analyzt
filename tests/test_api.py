@@ -102,7 +102,7 @@ def test_analyze_local_directory_end_to_end(tmp_path: Path) -> None:
     md_resp = client.get(f"/api/v1/jobs/{job_id}/report.md")
     assert md_resp.status_code == 200
     assert "text/markdown" in md_resp.headers["content-type"]
-    assert "# Code-Insight AI Report" in md_resp.text
+    assert "# Analyzt AI Report" in md_resp.text
     assert "```diff" in md_resp.text
     
 def test_export_markdown_returns_404_and_409_for_incomplete_jobs() -> None:

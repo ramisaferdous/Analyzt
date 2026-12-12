@@ -1,4 +1,4 @@
-# Code-Insight AI
+# Analyzt AI
 
 AI-powered Python code-review assistant combining deterministic static analysis (`radon`, `pylint`, AST-based SOLID heuristics, and duplicate-block detection) with local RAG refactoring suggestions via **ChromaDB** and **Ollama**.
 

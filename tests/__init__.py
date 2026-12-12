@@ -1,1 +1,1 @@
-"""Unit tests for Code-Insight AI."""
+"""Unit tests for Analyzt AI."""

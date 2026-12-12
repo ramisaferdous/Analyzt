@@ -1,4 +1,4 @@
-"""Pydantic data models for Code-Insight AI."""
+"""Pydantic data models for Analyzt AI."""
 
 from app.models.schemas import Issue, IssueCategory, IssueSeverity
 

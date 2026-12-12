@@ -12,7 +12,7 @@ def format_report_markdown(report: AnalysisReport) -> str:
     """Render an AnalysisReport as a downloadable Markdown document."""
     severity_counts = Counter(issue.severity for issue in report.issues)
     lines: list[str] = [
-        f"# Code-Insight AI Report — `{report.target}`",
+        f"# Analyzt AI Report — `{report.target}`",
         "",
         "## Summary",
         "",

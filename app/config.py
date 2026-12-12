@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Application settings loaded from environment variables or .env."""
 
-    app_name: str = "Code-Insight AI"
+    app_name: str = "Analyzt AI"
     app_env: str = "development"
     debug: bool = True
     log_level: str = "INFO"

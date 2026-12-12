@@ -173,7 +173,7 @@ export interface ColdEmailCrowdHeroProps {
 }
 
 export function ColdEmailCrowdHero({
-  brand = "Code-Insight AI",
+  brand = "Analyzt AI",
   data = DEFAULT_DATA,
   className = "",
   onStartAnalyze,
@@ -698,7 +698,7 @@ export function ColdEmailCrowdHero({
   }, [data]);
 
   return (
-    <section ref={ref} className={`rch ${className}`} aria-label="Code-Insight AI overview">
+    <section ref={ref} className={`rch ${className}`} aria-label="Analyzt AI overview">
       <style>{CSS}</style>
       <div className="bg" aria-hidden="true">
         <i className="b1" />

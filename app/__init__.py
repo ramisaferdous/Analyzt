@@ -1,1 +1,1 @@
-"""Code-Insight AI backend package."""
+"""Analyzt AI backend package."""
