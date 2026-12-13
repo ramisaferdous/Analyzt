@@ -1,6 +1,6 @@
 # Analyzt AI
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/ramisaferdous/Analyzt/actions/workflows/ci.yml/badge.svg)](https://github.com/ramisaferdous/Analyzt/actions/workflows/ci.yml)
 
 AI-powered Python code-review assistant combining deterministic static analysis (`radon`, `pylint`, AST-based SOLID heuristics, and duplicate-block detection) with local RAG refactoring suggestions via **ChromaDB** and **Ollama**.
 
@@ -96,7 +96,7 @@ Every push and pull request runs these checks in GitHub Actions (`.github/workfl
 
 | Job | What it verifies |
 |---|---|
-| Backend | `ruff` + unit tests on Python 3.10 and 3.12 |
+| Backend | `ruff` + unit tests on Python 3.10, 3.12 and 3.13 |
 | Integration | A real Redis, PostgreSQL and Celery worker process run a full analysis end to end, results stream in while the job runs, and the finished job survives an API restart |
 | Frontend | `npm ci`, ESLint and the production build |
 | Docker | Both images build, and the API container answers `/health` |
