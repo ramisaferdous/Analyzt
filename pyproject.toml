@@ -37,6 +37,9 @@ include = ["app*"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: needs real Redis and PostgreSQL (set RUN_INTEGRATION=1)",
+]
 
 [tool.ruff]
 line-length = 100

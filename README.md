@@ -1,5 +1,7 @@
 # Analyzt AI
 
+[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+
 AI-powered Python code-review assistant combining deterministic static analysis (`radon`, `pylint`, AST-based SOLID heuristics, and duplicate-block detection) with local RAG refactoring suggestions via **ChromaDB** and **Ollama**.
 
 ## Features
@@ -87,3 +89,30 @@ By default jobs run inside the API process with an in-memory job store, which is
 .\.venv\Scripts\python.exe -m ruff check app tests
 .\.venv\Scripts\python.exe -m pytest -v
 ```
+
+### Continuous integration
+
+Every push and pull request runs these checks in GitHub Actions (`.github/workflows/ci.yml`):
+
+| Job | What it verifies |
+|---|---|
+| Backend | `ruff` + unit tests on Python 3.10 and 3.12 |
+| Integration | A real Redis, PostgreSQL and Celery worker process run a full analysis end to end, results stream in while the job runs, and the finished job survives an API restart |
+| Frontend | `npm ci`, ESLint and the production build |
+| Docker | Both images build, and the API container answers `/health` |
+| Security | `pip-audit` and `npm audit` (informational) |
+
+Dependabot opens weekly update PRs for pip, npm, Docker and the Actions themselves.
+
+To run the integration test locally you need Redis and PostgreSQL, for example:
+
+```powershell
+docker run -d --name it-redis -p 6379:6379 redis:7-alpine
+docker run -d --name it-pg -p 5432:5432 -e POSTGRES_USER=analyzt -e POSTGRES_PASSWORD=analyzt -e POSTGRES_DB=analyzt postgres:16-alpine
+$env:RUN_INTEGRATION = "1"
+$env:INTEGRATION_REDIS_URL = "redis://localhost:6379/0"
+$env:INTEGRATION_DATABASE_URL = "postgresql+psycopg://analyzt:analyzt@localhost:5432/analyzt"
+.\.venv\Scripts\python.exe -m pytest tests/test_integration_stack.py -v
+```
+
+> The integration test starts a Celery worker, which uses `fork`; on Windows run it inside WSL2 or Docker (it is skipped unless `RUN_INTEGRATION=1`).

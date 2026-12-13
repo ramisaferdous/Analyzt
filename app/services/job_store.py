@@ -1,7 +1,7 @@
 """Job state storage: an in-memory implementation and a SQL-backed one."""
 
 from abc import ABC, abstractmethod
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from threading import Lock
 from uuid import uuid4
 
@@ -133,10 +133,10 @@ class JobRow(_Base):
     progress_done: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     progress_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
 
 
@@ -207,7 +207,7 @@ class SqlJobStore(JobStore):
                 row.report = report.model_dump(mode="json")
             if progress_total is not None:
                 row.progress_total = progress_total
-            row.updated_at = datetime.now(UTC)
+            row.updated_at = datetime.now(timezone.utc)
 
     def record_progress(
         self,
@@ -224,7 +224,7 @@ class SqlJobStore(JobStore):
             row.progress_done = merged.progress_done
             row.progress_total = merged.progress_total
             row.report = merged.report.model_dump(mode="json") if merged.report else None
-            row.updated_at = datetime.now(UTC)
+            row.updated_at = datetime.now(timezone.utc)
 
     @staticmethod
     def _locked(session: Session, job_id: str) -> JobRow | None:
