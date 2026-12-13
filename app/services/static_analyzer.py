@@ -202,11 +202,7 @@ def analyze_directory(
 
     issues = run_radon(root, py_files, min_complexity=min_complexity)
     issues.extend(run_pylint(root, py_files, timeout_seconds=pylint_timeout_seconds))
-    issues = run_radon(root, py_files, min_complexity=min_complexity)
-    issues.extend(run_pylint(root, py_files, timeout_seconds=pylint_timeout_seconds))
     issues.extend(detect_duplicates(root, py_files))
     issues.extend(check_solid_principles(root, py_files))
-    issues.sort(key=lambda item: (_SEVERITY_RANK[item.severity], item.file_path, item.line))
-    return issues
     issues.sort(key=lambda item: (_SEVERITY_RANK[item.severity], item.file_path, item.line))
     return issues
