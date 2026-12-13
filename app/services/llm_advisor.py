@@ -4,7 +4,7 @@ import logging
 import re
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 import httpx
@@ -14,13 +14,16 @@ from app.models.schemas import CodeChunk, Issue, RefactorSuggestion
 logger = logging.getLogger(__name__)
 
 
-def _system_prompt(language: str) -> str:
-    return (
+def _system_prompt(language: str, multiple: bool = False) -> str:
+    prompt = (
         "You are a senior software engineer performing a focused code review. "
         "Given a static-analysis issue and relevant source code, write a concise 2-3 sentence "
         f"explanation of why the issue matters, followed by ONE ```{language} code block "
         "containing the minimal refactored replacement for the target function or class."
     )
+    if multiple:
+        prompt += " Several findings are listed; address all of them in that single refactor."
+    return prompt
 
 
 def build_unified_diff(original: str, refactored: str, file_path: str) -> str:
@@ -77,6 +80,7 @@ class LLMAdvisor(Protocol):
         self,
         issue: Issue,
         context_chunks: list[CodeChunk],
+        related_issues: Sequence[Issue] = (),
     ) -> RefactorSuggestion: ...
 
 
@@ -87,12 +91,24 @@ class BaseAdvisor(ABC):
     def _complete(self, system_prompt: str, user_prompt: str) -> str:
         """Send the prompts to the model and return its raw text reply."""
 
-    def _build_user_prompt(self, issue: Issue, chunks: list[CodeChunk]) -> str:
+    def _build_user_prompt(
+        self,
+        issue: Issue,
+        chunks: list[CodeChunk],
+        related_issues: Sequence[Issue] = (),
+    ) -> str:
         context_blocks = "\n\n".join(
             f"### {c.file_path}:{c.start_line}-{c.end_line} "
             f"({c.symbol or c.kind})\n```{c.language}\n{c.content}\n```"
             for c in chunks
         )
+        related_block = ""
+        if related_issues:
+            lines = "\n".join(
+                f"- {r.tool} ({r.rule_id}) at {r.file_path}:{r.line}: {r.message}"
+                for r in related_issues
+            )
+            related_block = f"Related findings in the same code (fix these too):\n{lines}\n\n"
         return (
             f"Static-analysis finding:\n"
             f"- Tool: {issue.tool} ({issue.rule_id})\n"
@@ -100,6 +116,7 @@ class BaseAdvisor(ABC):
             f"- Location: {issue.file_path}:{issue.line}\n"
             f"- Symbol: {issue.symbol or 'N/A'}\n"
             f"- Message: {issue.message}\n\n"
+            f"{related_block}"
             f"Retrieved code context:\n{context_blocks or '(no chunks retrieved)'}"
         )
 
@@ -107,11 +124,12 @@ class BaseAdvisor(ABC):
         self,
         issue: Issue,
         context_chunks: list[CodeChunk],
+        related_issues: Sequence[Issue] = (),
     ) -> RefactorSuggestion:
         """Ask the model for an explanation and refactored code, then compute a diff."""
         content = self._complete(
-            _system_prompt(issue.language),
-            self._build_user_prompt(issue, context_chunks),
+            _system_prompt(issue.language, multiple=bool(related_issues)),
+            self._build_user_prompt(issue, context_chunks, related_issues),
         )
         parsed = _parse_llm_json(content)
 
@@ -130,6 +148,7 @@ class BaseAdvisor(ABC):
             suggested_code=suggested_code,
             unified_diff=diff,
             context_chunk_ids=[c.chunk_id for c in context_chunks],
+            related_issues=list(related_issues),
         )
 
 

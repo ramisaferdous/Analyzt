@@ -61,6 +61,10 @@ class RefactorSuggestion(BaseModel):
     suggested_code: str
     unified_diff: str
     context_chunk_ids: list[str] = Field(default_factory=list)
+    related_issues: list[Issue] = Field(
+        default_factory=list,
+        description="Other findings in the same code chunk, addressed by the same suggestion.",
+    )
 
 class JobStatus(str, Enum):
     """Lifecycle states of an asynchronous analysis job."""
@@ -77,7 +81,13 @@ class AnalyzeRequest(BaseModel):
     repo_url: str | None = Field(default=None, description="HTTPS or SSH Git repository URL.")
     local_path: str | None = Field(default=None, description="Local directory path to analyze.")
     min_complexity: int = Field(default=6, ge=1, le=50)
-    max_issues: int | None = Field(default=None, ge=1, le=100)
+    max_issues: int | None = Field(
+        default=None,
+        ge=1,
+        le=100,
+        description="Maximum number of LLM suggestions (calls) to generate; findings in the "
+        "same function share one call.",
+    )
 
     @model_validator(mode="after")
     def validate_exactly_one_target(self) -> "AnalyzeRequest":

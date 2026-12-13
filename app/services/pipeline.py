@@ -16,6 +16,7 @@ from app.services.job_store import JobStore
 from app.services.llm_advisor import LLMAdvisor
 from app.services.repo_loader import resolve_target
 from app.services.static_analyzer import analyze_directory
+from app.services.targeting import select_llm_targets
 from app.services.vector_store import CodeVectorStore
 
 logger = logging.getLogger(__name__)
@@ -62,8 +63,14 @@ class AnalysisPipeline:
         self.vector_store.index_chunks(collection_name, chunks)
 
         issue_limit = max_issues if max_issues is not None else self.settings.max_issues_for_llm
-        target_issues = issues[:issue_limit]
-        total = len(target_issues)
+        groups = select_llm_targets(
+            issues,
+            chunks,
+            skip_rules=self.settings.llm_skip_rule_set,
+            max_groups=issue_limit,
+            max_related=self.settings.llm_max_related_issues,
+        )
+        total = len(groups)
 
         if on_static_done is not None:
             on_static_done(
@@ -78,7 +85,8 @@ class AnalysisPipeline:
             )
 
         suggestions: list[RefactorSuggestion] = []
-        for attempted, issue in enumerate(target_issues, start=1):
+        for attempted, group in enumerate(groups, start=1):
+            issue = group.primary
             suggestion: RefactorSuggestion | None = None
             try:
                 context = self.vector_store.query_for_issue(
@@ -86,7 +94,7 @@ class AnalysisPipeline:
                     issue,
                     top_k=self.settings.top_k_context,
                 )
-                suggestion = self.advisor.suggest_refactor(issue, context)
+                suggestion = self.advisor.suggest_refactor(issue, context, group.related)
                 suggestions.append(suggestion)
             except Exception as exc:
                 logger.warning(

@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.services.targeting import parse_rule_list
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables or .env."""
@@ -33,6 +35,13 @@ class Settings(BaseSettings):
     max_chunk_lines: int = 80
     top_k_context: int = 4
     max_issues_for_llm: int = 15
+
+    # Findings that are not worth an LLM call (still listed in the report). Comma-separated pylint
+    # IDs or names: C0301 line-too-long, C0303 trailing-whitespace, C0304 missing-final-newline,
+    # C0305 trailing-newlines.
+    llm_skip_rules: str = "C0301,C0303,C0304,C0305"
+    # Extra findings from the same function that one prompt may carry.
+    llm_max_related_issues: int = 4
     clone_timeout_seconds: int = 60
 
     # Analyzing arbitrary server paths is only safe on a developer machine.
@@ -54,6 +63,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def llm_skip_rule_set(self) -> frozenset[str]:
+        return parse_rule_list(self.llm_skip_rules)
 
     def validate_runtime(self) -> None:
         """Fail fast on configuration that cannot work, instead of failing on the first job."""
