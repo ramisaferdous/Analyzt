@@ -9,6 +9,10 @@ x-analyzt-env: &analyzt-env
   ALLOW_LOCAL_PATH: "false"
   APP_ENV: production
   DEBUG: "false"
+  LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+  LLM_BASE_URL: ${LLM_BASE_URL:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+  LLM_API_KEY: ${LLM_API_KEY:-}
   DATABASE_URL: postgresql+psycopg://analyzt:${POSTGRES_PASSWORD:-analyzt}@postgres:5432/analyzt
   REDIS_URL: redis://redis:6379/0
 

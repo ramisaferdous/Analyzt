@@ -1,0 +1,192 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings, get_settings
+from app.main import create_app
+from app.models.schemas import CodeChunk, Issue, IssueCategory, IssueSeverity
+from app.services.factory import build_advisor
+from app.services.llm_advisor import OllamaAdvisor, OpenAICompatibleAdvisor
+
+SECRET = "sk-super-secret-key"
+REPLY = json.dumps({"explanation": "Split it up.", "refactored_code": "def f():\n    return 2\n"})
+
+
+def _issue() -> Issue:
+    return Issue(
+        tool="radon",
+        rule_id="CC-C",
+        category=IssueCategory.COMPLEXITY,
+        severity=IssueSeverity.HIGH,
+        file_path="demo.py",
+        line=1,
+        message="too complex",
+    )
+
+
+def _chunk() -> CodeChunk:
+    return CodeChunk(
+        chunk_id="demo.py:1-2",
+        file_path="demo.py",
+        start_line=1,
+        end_line=2,
+        symbol="f",
+        kind="function",
+        content="def f():\n    return 1\n",
+    )
+
+
+def _advisor(handler, **kwargs) -> OpenAICompatibleAdvisor:  # type: ignore[no-untyped-def]
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return OpenAICompatibleAdvisor(
+        base_url="https://llm.example/v1/",
+        model="fast-model",
+        api_key=SECRET,
+        client=client,
+        sleep=kwargs.pop("sleep", lambda _s: None),
+        **kwargs,
+    )
+
+
+def _ok(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": REPLY}}]})
+
+
+def test_openai_compatible_request_shape_and_parsing() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _ok(request)
+
+    suggestion = _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+
+    request = seen[0]
+    body = json.loads(request.content)
+    assert str(request.url) == "https://llm.example/v1/chat/completions"
+    assert request.headers["Authorization"] == f"Bearer {SECRET}"
+    assert body["model"] == "fast-model"
+    assert [m["role"] for m in body["messages"]] == ["system", "user"]
+    assert "```python" in body["messages"][0]["content"]
+    assert suggestion.explanation == "Split it up."
+    assert "return 2" in suggestion.suggested_code
+    assert "-    return 1" in suggestion.unified_diff  # diff against the retrieved chunk
+
+
+def test_no_authorization_header_without_api_key() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _ok(request)
+
+    advisor = OpenAICompatibleAdvisor(
+        base_url="http://localhost:8000/v1",
+        model="local",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    advisor.suggest_refactor(_issue(), [_chunk()])
+
+    assert "Authorization" not in seen[0].headers
+
+
+def test_rate_limit_is_retried_honouring_retry_after() -> None:
+    responses = [
+        httpx.Response(429, headers={"Retry-After": "7"}),
+        httpx.Response(429),
+        httpx.Response(200, json={"choices": [{"message": {"content": REPLY}}]}),
+    ]
+    delays: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return responses.pop(0)
+
+    suggestion = _advisor(handler, sleep=delays.append).suggest_refactor(_issue(), [_chunk()])
+
+    assert suggestion.explanation == "Split it up."
+    assert delays == [7.0, 2.0]  # Retry-After first, then exponential backoff (2**1)
+
+
+def test_retry_delay_is_capped() -> None:
+    responses = [
+        httpx.Response(429, headers={"Retry-After": "9999"}),
+        httpx.Response(200, json={"choices": [{"message": {"content": REPLY}}]}),
+    ]
+    delays: list[float] = []
+
+    _advisor(lambda r: responses.pop(0), sleep=delays.append).suggest_refactor(
+        _issue(), [_chunk()]
+    )
+
+    assert delays == [30.0]
+
+
+def test_gives_up_after_max_retries() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(429)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _advisor(handler, max_retries=2).suggest_refactor(_issue(), [_chunk()])
+
+    assert calls["n"] == 3  # first try + 2 retries
+
+
+def test_client_errors_are_not_retried() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(401, json={"error": "bad key"})
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+
+    assert calls["n"] == 1
+
+
+def test_unexpected_response_shape_raises_clear_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"oops": True})
+
+    with pytest.raises(ValueError, match="Unexpected response"):
+        _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+
+
+def test_factory_selects_provider() -> None:
+    assert isinstance(build_advisor(Settings()), OllamaAdvisor)
+
+    hosted = Settings(
+        llm_provider="openai_compatible",
+        llm_base_url="https://llm.example/v1",
+        llm_model="fast-model",
+        llm_api_key=SECRET,
+    )
+    assert isinstance(build_advisor(hosted), OpenAICompatibleAdvisor)
+
+
+def test_hosted_provider_requires_url_and_model() -> None:
+    with pytest.raises(RuntimeError, match="LLM_BASE_URL"):
+        Settings(llm_provider="openai_compatible").validate_runtime()
+
+
+def test_api_key_never_exposed() -> None:
+    cfg = Settings(
+        llm_provider="openai_compatible",
+        llm_base_url="https://llm.example/v1",
+        llm_model="fast-model",
+        llm_api_key=SECRET,
+    )
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: cfg
+
+    health = TestClient(app).get("/health")
+
+    assert health.json()["llm_provider"] == "openai_compatible"
+    assert health.json()["llm_model"] == "fast-model"
+    for text in (health.text, repr(cfg), str(cfg.model_dump())):
+        assert SECRET not in text

@@ -10,10 +10,7 @@ from app.services.job_store import create_job_store
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
-    if settings.redis_url and not settings.database_url:
-        raise RuntimeError(
-            "REDIS_URL requires DATABASE_URL: the API and the worker must share job state."
-        )
+    settings.validate_runtime()
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
@@ -31,6 +28,8 @@ def create_app() -> FastAPI:
             "app": cfg.app_name,
             "env": cfg.app_env,
             "ollama_base_url": cfg.ollama_base_url,
+            "llm_provider": cfg.llm_provider,
+            "llm_model": cfg.ollama_chat_model if cfg.llm_provider == "ollama" else cfg.llm_model,
             "job_store": "sql" if cfg.database_url else "memory",
             "job_runner": "celery" if cfg.redis_url else "in-process",
         }

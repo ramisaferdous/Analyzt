@@ -1,5 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +20,15 @@ class Settings(BaseSettings):
     ollama_chat_model: str = "llama3.2"
     ollama_embed_model: str = "nomic-embed-text"
     ollama_timeout_seconds: int = 120
+
+    # Chat model used for suggestions. "ollama" runs locally; "openai_compatible" calls any
+    # OpenAI-style API (OpenAI, Gemini's compatible endpoint, Groq, OpenRouter, vLLM, ...).
+    # Embeddings still use Ollama (OLLAMA_EMBED_MODEL) in both modes.
+    llm_provider: Literal["ollama", "openai_compatible"] = "ollama"
+    llm_base_url: str | None = None
+    llm_model: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_timeout_seconds: int = 60
 
     max_chunk_lines: int = 80
     top_k_context: int = 4
@@ -43,6 +54,17 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    def validate_runtime(self) -> None:
+        """Fail fast on configuration that cannot work, instead of failing on the first job."""
+        if self.redis_url and not self.database_url:
+            raise RuntimeError(
+                "REDIS_URL requires DATABASE_URL: the API and the worker must share job state."
+            )
+        if self.llm_provider == "openai_compatible" and not (self.llm_base_url and self.llm_model):
+            raise RuntimeError(
+                "LLM_PROVIDER=openai_compatible requires LLM_BASE_URL and LLM_MODEL."
+            )
 
 
 @lru_cache

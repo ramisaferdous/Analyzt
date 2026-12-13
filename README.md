@@ -46,6 +46,19 @@ docker compose exec ollama ollama pull nomic-embed-text
 docker compose exec ollama ollama pull llama3.2:1b
 ```
 
+## Choosing an LLM provider
+
+Suggestions come from a pluggable LLM layer (`LLM_PROVIDER`):
+
+| Provider | Setting | Notes |
+|---|---|---|
+| Local Ollama (default) | `LLM_PROVIDER=ollama` | Free and private; slow without a GPU. |
+| Any OpenAI-compatible API | `LLM_PROVIDER=openai_compatible` + `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | OpenAI, Gemini's compatible endpoint, Groq, OpenRouter, vLLM... Rate limits (HTTP 429) are retried automatically. |
+
+> **Privacy:** with a hosted provider, the code snippets being reviewed are sent to that provider. Free tiers may use submitted content to improve their products, so do not analyze private code with them. The API key is read from the environment only; it is never logged or exposed by `/health`.
+
+Embeddings for the vector index still use Ollama's small `nomic-embed-text` model in both modes.
+
 ## Scaling: Celery + Redis + PostgreSQL
 
 By default jobs run inside the API process with an in-memory job store, which is perfect for local development. For a production-style deployment, set `DATABASE_URL` and `REDIS_URL` (see `.env.example`); `docker compose up --build` does this for you:

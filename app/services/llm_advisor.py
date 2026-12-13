@@ -2,6 +2,10 @@ import difflib
 import json
 import logging
 import re
+import time
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+from typing import Protocol
 
 import httpx
 
@@ -9,12 +13,14 @@ from app.models.schemas import CodeChunk, Issue, RefactorSuggestion
 
 logger = logging.getLogger(__name__)
 
-_SYSTEM_PROMPT = (
-    "You are a senior software engineer performing a focused code review. "
-    "Given a static-analysis issue and relevant source code, write a concise 2-3 sentence "
-    "explanation of why the issue matters, followed by ONE ```python code block containing "
-    "the minimal refactored replacement for the target function or class."
-)
+
+def _system_prompt(language: str) -> str:
+    return (
+        "You are a senior software engineer performing a focused code review. "
+        "Given a static-analysis issue and relevant source code, write a concise 2-3 sentence "
+        f"explanation of why the issue matters, followed by ONE ```{language} code block "
+        "containing the minimal refactored replacement for the target function or class."
+    )
 
 
 def build_unified_diff(original: str, refactored: str, file_path: str) -> str:
@@ -63,26 +69,29 @@ def _parse_llm_json(raw_text: str) -> dict[str, str]:
 
     return {"explanation": cleaned, "refactored_code": ""}
 
-class OllamaAdvisor:
-    """Communicates with LLM"""
 
-    def __init__(
+class LLMAdvisor(Protocol):
+    """Anything that can turn a static-analysis issue plus context into a suggestion."""
+
+    def suggest_refactor(
         self,
-        base_url: str = "http://localhost:11434",
-        model: str = "llama3.2",
-        timeout_seconds: int = 120,
-        client: httpx.Client | None = None,
-    ) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.model = model
-        self.timeout_seconds = timeout_seconds
-        self._client = client
+        issue: Issue,
+        context_chunks: list[CodeChunk],
+    ) -> RefactorSuggestion: ...
+
+
+class BaseAdvisor(ABC):
+    """Shared prompt building, parsing and diffing; providers only implement _complete."""
+
+    @abstractmethod
+    def _complete(self, system_prompt: str, user_prompt: str) -> str:
+        """Send the prompts to the model and return its raw text reply."""
 
     def _build_user_prompt(self, issue: Issue, chunks: list[CodeChunk]) -> str:
         context_blocks = "\n\n".join(
-           f"### {c.file_path}:{c.start_line}-{c.end_line} "
-           f"({c.symbol or c.kind})\n```python\n{c.content}\n```"
-           for c in chunks
+            f"### {c.file_path}:{c.start_line}-{c.end_line} "
+            f"({c.symbol or c.kind})\n```{c.language}\n{c.content}\n```"
+            for c in chunks
         )
         return (
             f"Static-analysis finding:\n"
@@ -99,31 +108,11 @@ class OllamaAdvisor:
         issue: Issue,
         context_chunks: list[CodeChunk],
     ) -> RefactorSuggestion:
-        """Ask Ollama for an explanation and refactored code, then compute a diff."""
-        payload = {
-         "model": self.model,
-         "stream": False,
-         "options": {
-             "num_ctx": 2048,
-             "num_predict": 400,
-             "repeat_penalty": 1.15,
-             "temperature": 0.2,
-         },
-         "messages": [
-             {"role": "system", "content": _SYSTEM_PROMPT},
-             {"role": "user", "content": self._build_user_prompt(issue, context_chunks)},
-         ],
-     }
-
-        if self._client is not None:
-            response = self._client.post(f"{self.base_url}/api/chat", json=payload)
-        else:
-            with httpx.Client(timeout=self.timeout_seconds) as client:
-                response = client.post(f"{self.base_url}/api/chat", json=payload)
-        if response.is_error:
-             logger.error("Ollama /api/chat error %s: %s", response.status_code, response.text)
-        response.raise_for_status()
-        content = str(response.json().get("message", {}).get("content", ""))
+        """Ask the model for an explanation and refactored code, then compute a diff."""
+        content = self._complete(
+            _system_prompt(issue.language),
+            self._build_user_prompt(issue, context_chunks),
+        )
         parsed = _parse_llm_json(content)
 
         primary = _select_primary_chunk(issue, context_chunks)
@@ -142,3 +131,132 @@ class OllamaAdvisor:
             unified_diff=diff,
             context_chunk_ids=[c.chunk_id for c in context_chunks],
         )
+
+
+class OllamaAdvisor(BaseAdvisor):
+    """Local LLM served by Ollama (free, private, slow on CPU)."""
+
+    def __init__(
+        self,
+        base_url: str = "http://localhost:11434",
+        model: str = "llama3.2",
+        timeout_seconds: int = 120,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+
+    def _complete(self, system_prompt: str, user_prompt: str) -> str:
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "options": {
+                "num_ctx": 2048,
+                "num_predict": 400,
+                "repeat_penalty": 1.15,
+                "temperature": 0.2,
+            },
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+
+        if self._client is not None:
+            response = self._client.post(f"{self.base_url}/api/chat", json=payload)
+        else:
+            with httpx.Client(timeout=self.timeout_seconds) as client:
+                response = client.post(f"{self.base_url}/api/chat", json=payload)
+        if response.is_error:
+            logger.error("Ollama /api/chat error %s: %s", response.status_code, response.text)
+        response.raise_for_status()
+        return str(response.json().get("message", {}).get("content", ""))
+
+
+class OpenAICompatibleAdvisor(BaseAdvisor):
+    """Any hosted or self-hosted server that speaks the OpenAI chat-completions format.
+
+    Works with OpenAI, Google Gemini's OpenAI-compatible endpoint, Groq, OpenRouter, vLLM, etc.
+    """
+
+    RETRY_STATUS_CODES = frozenset({429, 503})
+    MAX_RETRY_DELAY_SECONDS = 30.0
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        api_key: str | None = None,
+        timeout_seconds: int = 60,
+        max_retries: int = 3,
+        max_tokens: int = 800,
+        client: httpx.Client | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout_seconds = timeout_seconds
+        self.max_retries = max_retries
+        self.max_tokens = max_tokens
+        self._api_key = api_key
+        self._client = client
+        self._sleep = sleep
+
+    def _complete(self, system_prompt: str, user_prompt: str) -> str:
+        payload = {
+            "model": self.model,
+            "temperature": 0.2,
+            "max_tokens": self.max_tokens,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        url = f"{self.base_url}/chat/completions"
+
+        attempt = 0
+        while True:
+            response = self._post(url, payload, headers)
+            if response.status_code in self.RETRY_STATUS_CODES and attempt < self.max_retries:
+                delay = self._retry_delay(response, attempt)
+                logger.warning(
+                    "LLM provider returned %s; retrying in %.1fs (%d/%d)",
+                    response.status_code,
+                    delay,
+                    attempt + 1,
+                    self.max_retries,
+                )
+                self._sleep(delay)
+                attempt += 1
+                continue
+            break
+
+        if response.is_error:
+            logger.error("LLM chat error %s: %s", response.status_code, response.text[:500])
+        response.raise_for_status()
+        return self._extract_content(response.json())
+
+    def _post(self, url: str, payload: dict, headers: dict[str, str]) -> httpx.Response:
+        if self._client is not None:
+            return self._client.post(url, json=payload, headers=headers)
+        with httpx.Client(timeout=self.timeout_seconds) as client:
+            return client.post(url, json=payload, headers=headers)
+
+    def _retry_delay(self, response: httpx.Response, attempt: int) -> float:
+        header = response.headers.get("Retry-After", "")
+        try:
+            delay = float(header)
+        except ValueError:
+            delay = float(2**attempt)
+        return max(0.0, min(delay, self.MAX_RETRY_DELAY_SECONDS))
+
+    @staticmethod
+    def _extract_content(data: object) -> str:
+        try:
+            content = data["choices"][0]["message"]["content"]  # type: ignore[index]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ValueError("Unexpected response format from the LLM provider.") from exc
+        return str(content or "")

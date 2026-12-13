@@ -13,7 +13,7 @@ from app.models.schemas import (
 )
 from app.services.chunker import chunk_directory
 from app.services.job_store import JobStore
-from app.services.llm_advisor import OllamaAdvisor
+from app.services.llm_advisor import LLMAdvisor
 from app.services.repo_loader import resolve_target
 from app.services.static_analyzer import analyze_directory
 from app.services.vector_store import CodeVectorStore
@@ -36,7 +36,7 @@ class AnalysisPipeline:
         self,
         settings: Settings,
         vector_store: CodeVectorStore,
-        advisor: OllamaAdvisor,
+        advisor: LLMAdvisor,
     ) -> None:
         self.settings = settings
         self.vector_store = vector_store
