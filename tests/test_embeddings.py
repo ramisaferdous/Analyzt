@@ -82,6 +82,20 @@ def test_rate_limit_is_retried() -> None:
     assert delays == [5.0]
 
 
+def test_embedding_rate_limit_gives_a_plain_message() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429)
+
+    embedder = _embedder(handler, sleep=lambda _s: None)
+
+    with pytest.raises(httpx.HTTPStatusError) as caught:
+        embedder.embed(["a"])
+
+    assert str(caught.value) == (
+        "The embeddings provider's rate limit was reached. Wait a minute and try again."
+    )
+
+
 def test_unexpected_response_raises_clear_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"data": []})

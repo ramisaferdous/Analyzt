@@ -9,6 +9,7 @@ from app.main import create_app
 from app.models.schemas import CodeChunk, Issue, IssueCategory, IssueSeverity
 from app.services.factory import build_advisor
 from app.services.llm_advisor import OllamaAdvisor, OpenAICompatibleAdvisor
+from app.services.openai_http import ProviderRateLimitError, _requested_wait
 
 SECRET = "sk-super-secret-key"
 REPLY = json.dumps({"explanation": "Split it up.", "refactored_code": "def f():\n    return 2\n"})
@@ -106,12 +107,46 @@ def test_rate_limit_is_retried_honouring_retry_after() -> None:
     suggestion = _advisor(handler, sleep=delays.append).suggest_refactor(_issue(), [_chunk()])
 
     assert suggestion.explanation == "Split it up."
-    assert delays == [7.0, 2.0]  # Retry-After first, then exponential backoff (2**1)
+    assert delays == [7.0, 20.0]  # Retry-After first, then 429 backoff (10 s * 2**1)
 
 
-def test_retry_delay_is_capped() -> None:
+def test_backoff_without_hint_is_capped() -> None:
+    responses = [httpx.Response(429) for _ in range(4)]
+    responses.append(httpx.Response(200, json={"choices": [{"message": {"content": REPLY}}]}))
+    delays: list[float] = []
+
+    _advisor(lambda r: responses.pop(0), sleep=delays.append, max_retries=4).suggest_refactor(
+        _issue(), [_chunk()]
+    )
+
+    assert delays == [10.0, 20.0, 40.0, 60.0]
+
+
+RETRY_INFO = "type.googleapis.com/google.rpc.RetryInfo"
+
+
+def _gemini_429(retry_delay: str, message: str) -> httpx.Response:
+    # Gemini's real shape: a list holding one error, the wait in RetryInfo, no Retry-After header.
+    return httpx.Response(
+        429,
+        json=[
+            {
+                "error": {
+                    "code": 429,
+                    "message": message,
+                    "status": "RESOURCE_EXHAUSTED",
+                    "details": [
+                        {"@type": RETRY_INFO, "retryDelay": retry_delay}
+                    ],
+                }
+            }
+        ],
+    )
+
+
+def test_gemini_retry_delay_in_body_is_honoured() -> None:
     responses = [
-        httpx.Response(429, headers={"Retry-After": "9999"}),
+        _gemini_429("34s", "Quota exceeded for metric: ...per_minute. Please retry in 34.2s."),
         httpx.Response(200, json={"choices": [{"message": {"content": REPLY}}]}),
     ]
     delays: list[float] = []
@@ -120,7 +155,31 @@ def test_retry_delay_is_capped() -> None:
         _issue(), [_chunk()]
     )
 
-    assert delays == [30.0]
+    assert delays == [34.0]
+
+
+def test_daily_quota_fails_at_once_with_a_plain_message() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return _gemini_429("42112s", "Quota exceeded ... per day. Please retry in 11h41m52.6s.")
+
+    delays: list[float] = []
+    advisor = _advisor(handler, sleep=delays.append)
+
+    with pytest.raises(ProviderRateLimitError, match="quota is used up .* about 12 h"):
+        advisor.suggest_refactor(_issue(), [_chunk()])
+
+    assert calls["n"] == 1  # no retries: waiting hours inside a job helps no one
+    assert delays == []
+
+
+def test_wait_is_read_from_the_message_when_details_are_missing() -> None:
+    response = httpx.Response(
+        429, json={"error": {"message": "Please retry in 1m30s.", "status": "RESOURCE_EXHAUSTED"}}
+    )
+    assert _requested_wait(response) == 90.0
 
 
 def test_gives_up_after_max_retries() -> None:
@@ -134,7 +193,7 @@ def test_gives_up_after_max_retries() -> None:
 
     issue, chunk = _issue(), _chunk()
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(ProviderRateLimitError, match="rate limit was reached. Wait a minute"):
         advisor.suggest_refactor(issue, [chunk])
 
     assert calls["n"] == 3  # first try + 2 retries
