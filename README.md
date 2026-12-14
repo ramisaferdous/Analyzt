@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ramisaferdous/Analyzt/actions/workflows/ci.yml/badge.svg)](https://github.com/ramisaferdous/Analyzt/actions/workflows/ci.yml)
 
-**Live demo:** <https://analyzt.onrender.com> (free instance: the first visit after a quiet period takes about a minute to wake up). Deployment guide: [DEPLOY.md](DEPLOY.md).
+**Live demo:** <https://analyzt.onrender.com> (free instance: the first visit after a quiet period takes about a minute to wake up).
 
 AI-powered Python code-review assistant combining deterministic static analysis (`radon`, `pylint`, AST-based SOLID heuristics, and duplicate-block detection) with RAG refactoring suggestions via **ChromaDB** and a pluggable LLM: local **Ollama** or a hosted OpenAI-compatible API such as **Gemini**.
 
