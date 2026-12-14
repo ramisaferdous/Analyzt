@@ -26,11 +26,7 @@ def get_pipeline(cfg: Annotated[Settings, Depends(get_settings)]) -> AnalysisPip
     return build_pipeline(cfg)
 
 
-@router.post(
-    "/analyze",
-    response_model=JobResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-)
+@router.post("/analyze", status_code=status.HTTP_202_ACCEPTED)
 def start_analysis(
     payload: AnalyzeRequest,
     background_tasks: BackgroundTasks,
@@ -74,7 +70,7 @@ def start_analysis(
     return job
 
 
-@router.get("/jobs/{job_id}", response_model=JobResponse)
+@router.get("/jobs/{job_id}")
 def get_job_status(
     job_id: str,
     job_store: Annotated[JobStore, Depends(get_job_store)],

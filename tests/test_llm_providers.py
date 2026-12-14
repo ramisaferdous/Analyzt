@@ -132,8 +132,10 @@ def test_gives_up_after_max_retries() -> None:
 
     advisor = _advisor(handler, max_retries=2)
 
+    issue, chunk = _issue(), _chunk()
+
     with pytest.raises(httpx.HTTPStatusError):
-        advisor.suggest_refactor(_issue(), [_chunk()])
+        advisor.suggest_refactor(issue, [chunk])
 
     assert calls["n"] == 3  # first try + 2 retries
 
@@ -147,8 +149,10 @@ def test_client_errors_are_not_retried() -> None:
 
     advisor = _advisor(handler)
 
+    issue, chunk = _issue(), _chunk()
+
     with pytest.raises(httpx.HTTPStatusError):
-        advisor.suggest_refactor(_issue(), [_chunk()])
+        advisor.suggest_refactor(issue, [chunk])
 
     assert calls["n"] == 1
 
@@ -159,8 +163,10 @@ def test_unexpected_response_shape_raises_clear_error() -> None:
 
     advisor = _advisor(handler)
 
+    issue, chunk = _issue(), _chunk()
+
     with pytest.raises(ValueError, match="Unexpected response"):
-        advisor.suggest_refactor(_issue(), [_chunk()])
+        advisor.suggest_refactor(issue, [chunk])
 
 
 def test_factory_selects_provider() -> None:
