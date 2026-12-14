@@ -1,6 +1,8 @@
 import hashlib
 import logging
 import re
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -9,6 +11,7 @@ import httpx
 from chromadb.api import ClientAPI
 
 from app.models.schemas import CodeChunk, Issue
+from app.services.openai_http import OpenAIStyleClient
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +62,46 @@ class OllamaEmbedder:
             all_embeddings.extend(embeddings)
 
         return all_embeddings
+
+
+class OpenAICompatibleEmbedder:
+    """Fetches embeddings from any OpenAI-style /embeddings API (Gemini, OpenAI, ...)."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        api_key: str | None = None,
+        timeout_seconds: int = 60,
+        batch_size: int = 32,
+        max_retries: int = 3,
+        client: httpx.Client | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.model = model
+        self.batch_size = batch_size
+        self._http = OpenAIStyleClient(
+            base_url,
+            api_key=api_key,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+            client=client,
+            sleep=sleep,
+            label="Embeddings provider",
+        )
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts in batches, one request per batch, keeping input order."""
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = [t[:4000] for t in texts[start : start + self.batch_size]]
+            data = self._http.post_json("embeddings", {"model": self.model, "input": batch})
+            items = data.get("data") if isinstance(data, dict) else None
+            if not isinstance(items, list) or len(items) != len(batch):
+                raise ValueError("Unexpected response format from the embeddings provider.")
+            ordered = sorted(items, key=lambda item: item.get("index", 0))
+            vectors.extend(item["embedding"] for item in ordered)
+        return vectors
 
 
 def _sanitize_collection_name(name: str) -> str:

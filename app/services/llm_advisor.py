@@ -10,6 +10,7 @@ from typing import Protocol
 import httpx
 
 from app.models.schemas import CodeChunk, Issue, RefactorSuggestion
+from app.services.openai_http import OpenAIStyleClient
 
 logger = logging.getLogger(__name__)
 
@@ -200,9 +201,6 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
     Works with OpenAI, Google Gemini's OpenAI-compatible endpoint, Groq, OpenRouter, vLLM, etc.
     """
 
-    RETRY_STATUS_CODES = frozenset({429, 503})
-    MAX_RETRY_DELAY_SECONDS = 30.0
-
     def __init__(
         self,
         base_url: str,
@@ -219,9 +217,15 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.max_tokens = max_tokens
-        self._api_key = api_key
-        self._client = client
-        self._sleep = sleep
+        self._http = OpenAIStyleClient(
+            base_url,
+            api_key=api_key,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+            client=client,
+            sleep=sleep,
+            label="LLM provider",
+        )
 
     def _complete(self, system_prompt: str, user_prompt: str) -> str:
         payload = {
@@ -233,44 +237,7 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
                 {"role": "user", "content": user_prompt},
             ],
         }
-        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
-        url = f"{self.base_url}/chat/completions"
-
-        attempt = 0
-        while True:
-            response = self._post(url, payload, headers)
-            if response.status_code in self.RETRY_STATUS_CODES and attempt < self.max_retries:
-                delay = self._retry_delay(response, attempt)
-                logger.warning(
-                    "LLM provider returned %s; retrying in %.1fs (%d/%d)",
-                    response.status_code,
-                    delay,
-                    attempt + 1,
-                    self.max_retries,
-                )
-                self._sleep(delay)
-                attempt += 1
-                continue
-            break
-
-        if response.is_error:
-            logger.error("LLM chat error %s: %s", response.status_code, response.text[:500])
-        response.raise_for_status()
-        return self._extract_content(response.json())
-
-    def _post(self, url: str, payload: dict, headers: dict[str, str]) -> httpx.Response:
-        if self._client is not None:
-            return self._client.post(url, json=payload, headers=headers)
-        with httpx.Client(timeout=self.timeout_seconds) as client:
-            return client.post(url, json=payload, headers=headers)
-
-    def _retry_delay(self, response: httpx.Response, attempt: int) -> float:
-        header = response.headers.get("Retry-After", "")
-        try:
-            delay = float(header)
-        except ValueError:
-            delay = float(2**attempt)
-        return max(0.0, min(delay, self.MAX_RETRY_DELAY_SECONDS))
+        return self._extract_content(self._http.post_json("chat/completions", payload))
 
     @staticmethod
     def _extract_content(data: object) -> str:

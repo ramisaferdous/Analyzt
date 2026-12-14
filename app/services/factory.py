@@ -3,7 +3,12 @@
 from app.config import Settings
 from app.services.llm_advisor import LLMAdvisor, OllamaAdvisor, OpenAICompatibleAdvisor
 from app.services.pipeline import AnalysisPipeline
-from app.services.vector_store import CodeVectorStore, OllamaEmbedder
+from app.services.vector_store import (
+    CodeVectorStore,
+    Embedder,
+    OllamaEmbedder,
+    OpenAICompatibleEmbedder,
+)
 
 
 def build_advisor(cfg: Settings) -> LLMAdvisor:
@@ -24,13 +29,29 @@ def build_advisor(cfg: Settings) -> LLMAdvisor:
     )
 
 
-def build_pipeline(cfg: Settings) -> AnalysisPipeline:
-    """Build the default AnalysisPipeline wired to ChromaDB and Ollama."""
-    embedder = OllamaEmbedder(
+def build_embedder(cfg: Settings) -> Embedder:
+    """Create the configured embedder (local Ollama or an OpenAI-compatible API)."""
+    if cfg.embed_provider == "openai_compatible":
+        cfg.validate_runtime()
+        base_url = cfg.embed_base_url or cfg.llm_base_url
+        api_key = cfg.embed_api_key or cfg.llm_api_key
+        assert base_url and cfg.embed_model  # guaranteed by validate_runtime
+        return OpenAICompatibleEmbedder(
+            base_url=base_url,
+            model=cfg.embed_model,
+            api_key=api_key.get_secret_value() if api_key else None,
+            timeout_seconds=cfg.llm_timeout_seconds,
+        )
+    return OllamaEmbedder(
         base_url=cfg.ollama_base_url,
         model=cfg.ollama_embed_model,
         timeout_seconds=cfg.ollama_timeout_seconds,
     )
+
+
+def build_pipeline(cfg: Settings) -> AnalysisPipeline:
+    """Build the default AnalysisPipeline wired to ChromaDB and the configured providers."""
+    embedder = build_embedder(cfg)
     vector_store = CodeVectorStore(embedder=embedder, persist_dir=cfg.chroma_persist_dir)
     return AnalysisPipeline(
         settings=cfg,

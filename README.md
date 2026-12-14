@@ -61,7 +61,24 @@ Suggestions come from a pluggable LLM layer (`LLM_PROVIDER`):
 
 > **Privacy:** with a hosted provider, the code snippets being reviewed are sent to that provider. Free tiers may use submitted content to improve their products, so do not analyze private code with them. The API key is read from the environment only; it is never logged or exposed by `/health`.
 
-Embeddings for the vector index still use Ollama's small `nomic-embed-text` model in both modes.
+Embeddings for the vector index are pluggable the same way (`EMBED_PROVIDER`):
+
+| Provider | Setting | Notes |
+|---|---|---|
+| Local Ollama (default) | `EMBED_PROVIDER=ollama` | Uses `OLLAMA_EMBED_MODEL` (`nomic-embed-text`). |
+| Any OpenAI-compatible API | `EMBED_PROVIDER=openai_compatible` + `EMBED_MODEL` | `EMBED_BASE_URL` / `EMBED_API_KEY` default to the `LLM_*` values. |
+
+With both set to `openai_compatible`, the app needs no Ollama at all. For example, with one
+Gemini API key:
+
+```env
+LLM_PROVIDER=openai_compatible
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LLM_MODEL=<a current Gemini Flash model>
+LLM_API_KEY=<your key>
+EMBED_PROVIDER=openai_compatible
+EMBED_MODEL=gemini-embedding-001
+```
 
 ## Scaling: Celery + Redis + PostgreSQL
 

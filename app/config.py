@@ -28,12 +28,19 @@ class Settings(BaseSettings):
 
     # Chat model used for suggestions. "ollama" runs locally; "openai_compatible" calls any
     # OpenAI-style API (OpenAI, Gemini's compatible endpoint, Groq, OpenRouter, vLLM, ...).
-    # Embeddings still use Ollama (OLLAMA_EMBED_MODEL) in both modes.
     llm_provider: Literal["ollama", "openai_compatible"] = "ollama"
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
     llm_timeout_seconds: int = 60
+
+    # Embeddings for code search. "ollama" uses OLLAMA_EMBED_MODEL; "openai_compatible" calls an
+    # OpenAI-style /embeddings API. EMBED_BASE_URL and EMBED_API_KEY fall back to LLM_BASE_URL and
+    # LLM_API_KEY, so a single Gemini key can serve both chat and embeddings.
+    embed_provider: Literal["ollama", "openai_compatible"] = "ollama"
+    embed_base_url: str | None = None
+    embed_model: str | None = None
+    embed_api_key: SecretStr | None = None
 
     max_chunk_lines: int = 80
     top_k_context: int = 4
@@ -90,6 +97,13 @@ class Settings(BaseSettings):
         if self.llm_provider == "openai_compatible" and not (self.llm_base_url and self.llm_model):
             raise RuntimeError(
                 "LLM_PROVIDER=openai_compatible requires LLM_BASE_URL and LLM_MODEL."
+            )
+        if self.embed_provider == "openai_compatible" and not (
+            (self.embed_base_url or self.llm_base_url) and self.embed_model
+        ):
+            raise RuntimeError(
+                "EMBED_PROVIDER=openai_compatible requires EMBED_MODEL and EMBED_BASE_URL "
+                "(or LLM_BASE_URL)."
             )
 
 

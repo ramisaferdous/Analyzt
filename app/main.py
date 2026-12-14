@@ -32,6 +32,10 @@ def create_app() -> FastAPI:
             "ollama_base_url": cfg.ollama_base_url,
             "llm_provider": cfg.llm_provider,
             "llm_model": cfg.ollama_chat_model if cfg.llm_provider == "ollama" else cfg.llm_model,
+            "embed_provider": cfg.embed_provider,
+            "embed_model": (
+                cfg.ollama_embed_model if cfg.embed_provider == "ollama" else cfg.embed_model
+            ),
             "job_store": "sql" if cfg.database_url else "memory",
             "job_runner": "celery" if cfg.redis_url else "in-process",
         }
