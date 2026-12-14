@@ -1,6 +1,8 @@
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as analysis_router
 from app.config import Settings, get_settings
@@ -33,6 +35,13 @@ def create_app() -> FastAPI:
             "job_store": "sql" if cfg.database_url else "memory",
             "job_runner": "celery" if cfg.redis_url else "in-process",
         }
+
+    if settings.frontend_dist_dir:
+        dist = Path(settings.frontend_dist_dir)
+        if not (dist / "index.html").is_file():
+            raise RuntimeError(f"FRONTEND_DIST_DIR has no index.html: {dist}")
+        # Mounted last so /api, /health and /docs keep priority over static files.
+        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
 
     return app
 

@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     work_dir: str = "./data/repos"
+    # Built React app (frontend/dist) to serve from "/" so one service hosts UI and API.
+    # Leave unset in development, where Vite or nginx serves the frontend.
+    frontend_dist_dir: str | None = None
     chroma_persist_dir: str = "./data/chroma_db"
 
     ollama_base_url: str = "http://localhost:11434"

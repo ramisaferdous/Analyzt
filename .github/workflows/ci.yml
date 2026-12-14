@@ -124,7 +124,13 @@ jobs:
         run: |
           docker run -d --name api -p 8000:8000 -e ALLOW_LOCAL_PATH=false analyzt-api:ci
           for i in $(seq 1 30); do
-            if curl -fsS http://localhost:8000/health; then echo; exit 0; fi
+            if curl -fsS http://localhost:8000/health; then
+              echo
+              # The same container serves the built frontend
+              curl -fsS http://localhost:8000/ | grep -q '<div id="root">' && exit 0
+              echo "Frontend not served at /"
+              break
+            fi
             sleep 2
           done
           docker logs api
