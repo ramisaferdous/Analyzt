@@ -185,9 +185,10 @@ export function ColdEmailCrowdHero({
     const $ = (s: string) => root.querySelector(s) as HTMLElement;
     const frozen = !!navigator.webdriver || matchMedia("(prefers-reduced-motion: reduce)").matches;
     const A: typeof animate | null = frozen ? null : animate;
-    let seed = frozen ? 11 : (Math.random() * 1e9) | 0;
+    let seed = frozen ? 11 : Math.trunc(Math.random() * 1e9);
     const rnd = () => {
-      seed = (seed + 0x6d2b79f5) | 0;
+      // Keep the seed a 32-bit unsigned value; the generator's output is unchanged.
+      seed = (seed + 0x6d2b79f5) >>> 0;
       let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -258,8 +259,8 @@ export function ColdEmailCrowdHero({
       p.bob = 0;
       p.px = (p.x / 100) * W;
       p.el.className = "pw";
-      p.el.style.cssText = `top:${p.t.toFixed(2)}%;width:${p.w.toFixed(1)}px;height:${p.h.toFixed(1)}px;z-index:${p.t | 0}`;
-      p.img.src = PROJECT_FILES[(rnd() * PROJECT_FILES.length) | 0];
+      p.el.style.cssText = `top:${p.t.toFixed(2)}%;width:${p.w.toFixed(1)}px;height:${p.h.toFixed(1)}px;z-index:${Math.trunc(p.t)}`;
+      p.img.src = PROJECT_FILES[Math.trunc(rnd() * PROJECT_FILES.length)];
       p.img.style.filter = fade(p);
       p.img.style.transform = "none";
     }
@@ -386,7 +387,7 @@ export function ColdEmailCrowdHero({
       if (pref.length) c = pref;
       if (!c.length) return null;
       side = -side;
-      return c[(rnd() * c.length) | 0];
+      return c[Math.trunc(rnd() * c.length)];
     }
 
     function start(now: number) {
@@ -621,7 +622,7 @@ export function ColdEmailCrowdHero({
           s.st = 7;
           pop(s.box, false);
           p.state = "walk";
-          p.el.style.zIndex = String(p.t | 0);
+          p.el.style.zIndex = String(Math.trunc(p.t));
           p.img.style.transform = "none";
           p.img.style.filter = `drop-shadow(0 0 8px ${al(0.45)})`;
         }
@@ -772,7 +773,9 @@ export function ColdEmailCrowdHero({
         </div>
       </div>
       <div className="crowd" aria-hidden="true" />
-      <canvas className="fx" aria-hidden="true" />
+      <div aria-hidden="true">
+        <canvas className="fx" />
+      </div>
       <div className="beacon" aria-hidden="true">
         <div className="btile">
           <Sparkles size={24} aria-hidden="true" />
