@@ -15,7 +15,7 @@ from app.services.chunker import chunk_directory
 from app.services.job_store import JobStore
 from app.services.llm_advisor import LLMAdvisor
 from app.services.repo_loader import resolve_target
-from app.services.static_analyzer import analyze_directory
+from app.services.static_analyzer import analyze_directory, discover_python_files
 from app.services.targeting import select_llm_targets
 from app.services.vector_store import CodeVectorStore
 
@@ -58,7 +58,47 @@ class AnalysisPipeline:
         Optional callbacks let callers publish partial results: all findings are available as
         soon as static analysis ends, and each suggestion is reported the moment it finishes.
         """
-        issues = analyze_directory(target_dir, min_complexity=min_complexity)
+        self._check_size(target_dir)
+        try:
+            return self._analyze(
+                target_dir,
+                display_name,
+                collection_name,
+                min_complexity,
+                max_issues,
+                on_static_done,
+                on_progress,
+            )
+        finally:
+            self.vector_store.drop_collection(collection_name)
+
+    def _check_size(self, target_dir: Path) -> None:
+        """Refuse repositories above MAX_PYTHON_FILES before any expensive work starts."""
+        limit = self.settings.max_python_files
+        if limit <= 0:
+            return
+        count = len(discover_python_files(target_dir.resolve()))
+        if count > limit:
+            raise ValueError(
+                f"This repository has {count} Python files; this server analyzes at most "
+                f"{limit}. Please try a smaller repository."
+            )
+
+    def _analyze(
+        self,
+        target_dir: Path,
+        display_name: str,
+        collection_name: str,
+        min_complexity: int,
+        max_issues: int | None,
+        on_static_done: StaticDoneCallback | None,
+        on_progress: ProgressCallback | None,
+    ) -> AnalysisReport:
+        issues = analyze_directory(
+            target_dir,
+            min_complexity=min_complexity,
+            pylint_timeout_seconds=self.settings.pylint_timeout_seconds,
+        )
         chunks = chunk_directory(target_dir, max_chunk_lines=self.settings.max_chunk_lines)
         self.vector_store.index_chunks(collection_name, chunks)
 

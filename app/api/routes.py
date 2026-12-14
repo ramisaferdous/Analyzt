@@ -40,7 +40,13 @@ def start_analysis(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Analyzing local paths is disabled on this server. Provide a repo_url.",
         )
-    job = job_store.create()
+    job = job_store.create_if_capacity(cfg.max_active_jobs)
+    if job is None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="The server is busy with another analysis. Please try again in a few minutes.",
+            headers={"Retry-After": "60"},
+        )
     if cfg.redis_url:
         try:
             run_analysis.apply_async(

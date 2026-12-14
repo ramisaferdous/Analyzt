@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     # Extra findings from the same function that one prompt may carry.
     llm_max_related_issues: int = 4
     clone_timeout_seconds: int = 60
+    # Raise on slow hosts: pylint is the slowest analyzer (about 10x slower on a 0.1 CPU plan).
+    pylint_timeout_seconds: int = 60
+    # Reject repositories with more Python files than this, with a clear error (0 = no limit).
+    max_python_files: int = 0
 
     # Analyzing arbitrary server paths is only safe on a developer machine.
     # Set ALLOW_LOCAL_PATH=false for any publicly reachable deployment.
@@ -57,6 +61,12 @@ class Settings(BaseSettings):
     redis_url: str | None = None
     celery_queue: str = "analysis"
     job_timeout_seconds: int = 900
+
+    # Public deployments: answer HTTP 429 while this many jobs are pending or running
+    # (0 = no limit). One analysis peaks around 400 MB, so a 512 MB instance needs 1.
+    max_active_jobs: int = 0
+    # In-memory job store only: how many jobs to keep before the oldest finished ones are dropped.
+    max_stored_jobs: int = 200
 
     model_config = SettingsConfigDict(
         env_file=".env",

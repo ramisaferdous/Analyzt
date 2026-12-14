@@ -97,6 +97,13 @@ class CodeVectorStore:
                 self._chroma = chromadb.PersistentClient(path=str(path))
         return self._chroma
 
+    def drop_collection(self, collection_name: str) -> None:
+        """Delete a collection. A job's index is only needed while that job runs."""
+        try:
+            self._client.delete_collection(_sanitize_collection_name(collection_name))
+        except Exception as exc:  # already gone, or never created because indexing failed
+            logger.debug("Could not drop collection %s: %s", collection_name, exc)
+
     def index_chunks(self, collection_name: str, chunks: list[CodeChunk]) -> int:
         """Embed and upsert code chunks into a Chroma collection."""
         if not chunks:
