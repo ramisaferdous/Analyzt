@@ -123,7 +123,8 @@ def test_prompt_lists_related_findings_only_when_present() -> None:
     together = advisor._build_user_prompt(main, [_chunk(1, 10)], [other])
 
     assert "Related findings" not in alone
-    assert "R2" in together and "too deep" in together
+    assert "R2" in together
+    assert "too deep" in together
 
 
 class FakeEmbedder:

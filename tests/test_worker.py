@@ -113,8 +113,10 @@ def test_worker_task_completes_job_and_saves_suggestions(
     ).get()
 
     done = store.get(job.job_id)
-    assert done is not None and done.status == JobStatus.COMPLETED
-    assert done.report is not None and len(done.report.suggestions) >= 1
+    assert done is not None
+    assert done.status == JobStatus.COMPLETED
+    assert done.report is not None
+    assert len(done.report.suggestions) >= 1
     assert done.progress_done == done.progress_total >= 1
 
 
@@ -131,7 +133,8 @@ def test_transient_ollama_errors_are_retried_then_recorded_as_failure(
     worker.run_analysis.apply(args=[job.job_id, {"local_path": str(tmp_path)}]).get()
 
     failed = store.get(job.job_id)
-    assert failed is not None and failed.status == JobStatus.FAILED
+    assert failed is not None
+    assert failed.status == JobStatus.FAILED
     assert "ollama unreachable" in (failed.error or "")
     assert embedder.calls == 3  # first attempt + 2 retries
 

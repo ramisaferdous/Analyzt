@@ -57,7 +57,8 @@ def complex_branching(a, b, c, d, e, f):
     assert radon_issues[0].file_path == "sample.py"
     assert radon_issues[0].symbol == "complex_branching"
     assert radon_issues[0].category == IssueCategory.COMPLEXITY
-    assert radon_issues[0].score is not None and radon_issues[0].score >= 6
+    assert radon_issues[0].score is not None
+    assert radon_issues[0].score >= 6
 
     pylint_issues = [issue for issue in issues if issue.tool == "pylint"]
     assert any("unused-variable" in issue.message for issue in pylint_issues)

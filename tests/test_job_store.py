@@ -92,9 +92,11 @@ def test_record_progress_appends_suggestions_incrementally(store: JobStore) -> N
     store.record_progress(job.job_id, 2, 2, None)  # a failed LLM call still advances progress
     second = store.get(job.job_id)
 
-    assert first is not None and first.report is not None
+    assert first is not None
+    assert first.report is not None
     assert (first.progress_done, len(first.report.suggestions)) == (1, 1)
-    assert second is not None and second.report is not None
+    assert second is not None
+    assert second.report is not None
     assert (second.progress_done, len(second.report.suggestions)) == (2, 1)
 
 
@@ -165,7 +167,8 @@ def test_pipeline_publishes_partial_results_as_they_finish(tmp_path: Path) -> No
     def spy(job_id: str, done: int, total: int, suggestion: RefactorSuggestion | None = None):
         original(job_id, done, total, suggestion)
         current = store.get(job_id)
-        assert current is not None and current.report is not None
+        assert current is not None
+        assert current.report is not None
         suggestions_so_far = len(current.report.suggestions)
         seen.append((current.progress_done, current.progress_total, suggestions_so_far))
 
@@ -180,7 +183,8 @@ def test_pipeline_publishes_partial_results_as_they_finish(tmp_path: Path) -> No
     )
 
     final = store.get(job.job_id)
-    assert final is not None and final.status == JobStatus.COMPLETED
+    assert final is not None
+    assert final.status == JobStatus.COMPLETED
     assert seen, "expected incremental progress updates"
     assert seen[0][2] == 1, "first suggestion must be visible before the job finishes"
     assert seen[-1][0] == seen[-1][1]

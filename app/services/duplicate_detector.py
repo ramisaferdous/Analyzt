@@ -31,6 +31,18 @@ def _relative_posix(path: Path, root: Path) -> str:
         return path.as_posix()
 
 
+def _already_reported(
+    seen_spans: set[tuple[str, int]],
+    dup_file: str,
+    start_line: int,
+    min_lines: int,
+) -> bool:
+    """True if this span, or one starting just before it, was already reported."""
+    if (dup_file, start_line) in seen_spans:
+        return True
+    return any((dup_file, ln) in seen_spans for ln in range(start_line - min_lines, start_line))
+
+
 def detect_duplicates(
     root: Path,
     py_files: list[Path],
@@ -63,9 +75,7 @@ def detect_duplicates(
         primary = occurrences[0]
         for dup_file, start_line, end_line in occurrences[1:]:
             # Avoid spamming overlapping windows from the exact same duplicated block.
-            if (dup_file, start_line) in seen_spans or any(
-                (dup_file, ln) in seen_spans for ln in range(start_line - min_lines, start_line)
-            ):
+            if _already_reported(seen_spans, dup_file, start_line, min_lines):
                 continue
             seen_spans.add((dup_file, start_line))
 

@@ -52,7 +52,7 @@ def _parse_llm_json(raw_text: str) -> dict[str, str]:
     """Extract explanation and refactored code from either JSON or Markdown output."""
     cleaned = raw_text.strip()
 
-    json_match = re.search(r"```json\s*(.*?)\s*```", cleaned, flags=re.DOTALL)
+    json_match = re.search(r"```json(.*?)```", cleaned, flags=re.DOTALL)
     json_candidate = json_match.group(1).strip() if json_match else cleaned
     try:
         parsed = json.loads(json_candidate)
@@ -64,7 +64,7 @@ def _parse_llm_json(raw_text: str) -> dict[str, str]:
     except json.JSONDecodeError:
         pass
 
-    code_match = re.search(r"```(?:python)?\s*(.*?)\s*```", cleaned, flags=re.DOTALL)
+    code_match = re.search(r"```(?:python)?(.*?)```", cleaned, flags=re.DOTALL)
     if code_match:
         code = code_match.group(1).strip()
         explanation = (cleaned[: code_match.start()] + cleaned[code_match.end() :]).strip()

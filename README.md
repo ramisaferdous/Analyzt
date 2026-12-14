@@ -39,6 +39,8 @@ Open `http://localhost:5173` (or Swagger UI at `http://127.0.0.1:8000/docs`).
 
 ## Docker Compose
 
+Docker Compose needs a database password: copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` (the stack refuses to start without it, so no default password lives in the repo).
+
 ```powershell
 docker compose up --build
 ```

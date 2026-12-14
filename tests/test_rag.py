@@ -11,4 +11,5 @@ def test_sanitize_collection_name_avoids_collisions() -> None:
     assert long_a != long_b
     for sanitized in (slash_name, colon_name, long_a, long_b):
         assert 3 <= len(sanitized) <= 63
-        assert sanitized[0].isalnum() and sanitized[-1].isalnum()
+        assert sanitized[0].isalnum()
+        assert sanitized[-1].isalnum()

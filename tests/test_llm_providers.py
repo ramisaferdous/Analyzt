@@ -130,8 +130,10 @@ def test_gives_up_after_max_retries() -> None:
         calls["n"] += 1
         return httpx.Response(429)
 
+    advisor = _advisor(handler, max_retries=2)
+
     with pytest.raises(httpx.HTTPStatusError):
-        _advisor(handler, max_retries=2).suggest_refactor(_issue(), [_chunk()])
+        advisor.suggest_refactor(_issue(), [_chunk()])
 
     assert calls["n"] == 3  # first try + 2 retries
 
@@ -143,8 +145,10 @@ def test_client_errors_are_not_retried() -> None:
         calls["n"] += 1
         return httpx.Response(401, json={"error": "bad key"})
 
+    advisor = _advisor(handler)
+
     with pytest.raises(httpx.HTTPStatusError):
-        _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+        advisor.suggest_refactor(_issue(), [_chunk()])
 
     assert calls["n"] == 1
 
@@ -153,8 +157,10 @@ def test_unexpected_response_shape_raises_clear_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"oops": True})
 
+    advisor = _advisor(handler)
+
     with pytest.raises(ValueError, match="Unexpected response"):
-        _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+        advisor.suggest_refactor(_issue(), [_chunk()])
 
 
 def test_factory_selects_provider() -> None:
@@ -170,8 +176,10 @@ def test_factory_selects_provider() -> None:
 
 
 def test_hosted_provider_requires_url_and_model() -> None:
+    settings = Settings(llm_provider="openai_compatible")
+
     with pytest.raises(RuntimeError, match="LLM_BASE_URL"):
-        Settings(llm_provider="openai_compatible").validate_runtime()
+        settings.validate_runtime()
 
 
 def test_api_key_never_exposed() -> None:

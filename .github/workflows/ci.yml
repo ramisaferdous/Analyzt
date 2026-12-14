@@ -44,7 +44,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: analyzt
-          POSTGRES_PASSWORD: analyzt
+          POSTGRES_HOST_AUTH_METHOD: trust  # throwaway CI container, no credentials needed
           POSTGRES_DB: analyzt
         ports:
           - 5432:5432
@@ -64,7 +64,7 @@ jobs:
           --health-retries 10
     env:
       RUN_INTEGRATION: "1"
-      INTEGRATION_DATABASE_URL: postgresql+psycopg://analyzt:analyzt@localhost:5432/analyzt
+      INTEGRATION_DATABASE_URL: postgresql+psycopg://analyzt@localhost:5432/analyzt
       INTEGRATION_REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v6
@@ -92,7 +92,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run build
 
@@ -102,9 +102,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build API image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
@@ -112,7 +112,7 @@ jobs:
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
       - name: Build frontend image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./frontend
           tags: analyzt-frontend:ci

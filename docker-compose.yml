@@ -13,7 +13,7 @@ x-analyzt-env: &analyzt-env
   LLM_BASE_URL: ${LLM_BASE_URL:-}
   LLM_MODEL: ${LLM_MODEL:-}
   LLM_API_KEY: ${LLM_API_KEY:-}
-  DATABASE_URL: postgresql+psycopg://analyzt:${POSTGRES_PASSWORD:-analyzt}@postgres:5432/analyzt
+  DATABASE_URL: postgresql+psycopg://analyzt:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}@postgres:5432/analyzt
   REDIS_URL: redis://redis:6379/0
 
 services:
@@ -36,7 +36,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: analyzt
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-analyzt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
       POSTGRES_DB: analyzt
     volumes:
       - postgres_data:/var/lib/postgresql/data
