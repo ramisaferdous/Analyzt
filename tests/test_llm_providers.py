@@ -204,3 +204,50 @@ def test_api_key_never_exposed() -> None:
     assert health.json()["llm_model"] == "fast-model"
     for text in (health.text, repr(cfg), str(cfg.model_dump())):
         assert SECRET not in text
+
+
+def test_token_budget_and_reasoning_effort_are_sent() -> None:
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return _ok(request)
+
+    _advisor(handler, max_tokens=4096, reasoning_effort="low").suggest_refactor(
+        _issue(), [_chunk()]
+    )
+    _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+
+    assert seen[0]["max_tokens"] == 4096
+    assert seen[0]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in seen[1]  # left to the provider's default when unset
+
+
+def test_reply_cut_off_before_answering_explains_the_fix() -> None:
+    # What Gemini returns when hidden thinking uses the whole max_tokens budget.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"finish_reason": "length", "message": {"role": "assistant"}}]},
+        )
+
+    with pytest.raises(ValueError, match="LLM_MAX_TOKENS"):
+        _advisor(handler).suggest_refactor(_issue(), [_chunk()])
+
+
+def test_factory_passes_token_settings() -> None:
+    cfg = Settings(
+        llm_provider="openai_compatible",
+        llm_base_url="https://llm.example/v1",
+        llm_model="fast-model",
+        llm_max_tokens=3000,
+        llm_reasoning_effort="low",
+    )
+    advisor = build_advisor(cfg)
+
+    assert isinstance(advisor, OpenAICompatibleAdvisor)
+    assert advisor.max_tokens == 3000
+    assert advisor.reasoning_effort == "low"
+    unset = build_advisor(cfg.model_copy(update={"llm_reasoning_effort": ""}))
+    assert isinstance(unset, OpenAICompatibleAdvisor)
+    assert unset.reasoning_effort is None

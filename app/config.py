@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
     llm_timeout_seconds: int = 60
+    # Reply budget per suggestion. Thinking models (Gemini 3+, OpenAI o-series/GPT-5) spend part
+    # of it on hidden reasoning, so keep it well above the answer's length.
+    llm_max_tokens: int = 2048
+    # Optional OpenAI-style reasoning_effort ("minimal", "low", "medium", "high"). "low" keeps
+    # thinking models from using the whole budget before they answer. Unset: provider default.
+    llm_reasoning_effort: str | None = None
 
     # Embeddings for code search. "ollama" uses OLLAMA_EMBED_MODEL; "openai_compatible" calls an
     # OpenAI-style /embeddings API. EMBED_BASE_URL and EMBED_API_KEY fall back to LLM_BASE_URL and

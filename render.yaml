@@ -50,6 +50,15 @@ services:
         sync: false # asked for when you create the Blueprint; see DEPLOY.md
       - key: LLM_API_KEY
         sync: false # secret: asked for when you create the Blueprint
+      # Gemini 3+ models always think before answering. Low effort plus a roomy budget stops the
+      # thinking from using up the reply; with Gemini's defaults and 800 tokens, replies were empty.
+      - key: LLM_REASONING_EFFORT
+        value: low
+      - key: LLM_MAX_TOKENS
+        value: 4096
+      # A full suggestion from Gemini Flash took about 60 s under load; allow for slow replies.
+      - key: LLM_TIMEOUT_SECONDS
+        value: 150
       - key: EMBED_PROVIDER
         value: openai_compatible
       - key: EMBED_MODEL

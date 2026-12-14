@@ -21,6 +21,8 @@ def build_advisor(cfg: Settings) -> LLMAdvisor:
             model=cfg.llm_model,
             api_key=cfg.llm_api_key.get_secret_value() if cfg.llm_api_key else None,
             timeout_seconds=cfg.llm_timeout_seconds,
+            max_tokens=cfg.llm_max_tokens,
+            reasoning_effort=cfg.llm_reasoning_effort or None,
         )
     return OllamaAdvisor(
         base_url=cfg.ollama_base_url,

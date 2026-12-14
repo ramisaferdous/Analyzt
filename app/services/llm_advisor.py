@@ -208,7 +208,8 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
         api_key: str | None = None,
         timeout_seconds: int = 60,
         max_retries: int = 3,
-        max_tokens: int = 800,
+        max_tokens: int = 2048,
+        reasoning_effort: str | None = None,
         client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -217,6 +218,7 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.max_tokens = max_tokens
+        self.reasoning_effort = reasoning_effort
         self._http = OpenAIStyleClient(
             base_url,
             api_key=api_key,
@@ -228,7 +230,7 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
         )
 
     def _complete(self, system_prompt: str, user_prompt: str) -> str:
-        payload = {
+        payload: dict[str, object] = {
             "model": self.model,
             "temperature": 0.2,
             "max_tokens": self.max_tokens,
@@ -237,12 +239,27 @@ class OpenAICompatibleAdvisor(BaseAdvisor):
                 {"role": "user", "content": user_prompt},
             ],
         }
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
         return self._extract_content(self._http.post_json("chat/completions", payload))
 
     @staticmethod
     def _extract_content(data: object) -> str:
         try:
-            content = data["choices"][0]["message"]["content"]  # type: ignore[index]
+            choice = data["choices"][0]  # type: ignore[index]
+            message = choice["message"]
         except (KeyError, IndexError, TypeError) as exc:
             raise ValueError("Unexpected response format from the LLM provider.") from exc
-        return str(content or "")
+        content = message.get("content") if isinstance(message, dict) else None
+        finish_reason = choice.get("finish_reason") if isinstance(choice, dict) else None
+        if finish_reason == "length":
+            if not content:
+                raise ValueError(
+                    "The LLM used its whole max_tokens budget before answering (thinking models "
+                    "spend part of it on hidden reasoning). Raise LLM_MAX_TOKENS or set "
+                    "LLM_REASONING_EFFORT=low."
+                )
+            logger.warning("LLM reply was cut off at max_tokens; consider raising LLM_MAX_TOKENS.")
+        if content is None:
+            raise ValueError("Unexpected response format from the LLM provider.")
+        return str(content)
