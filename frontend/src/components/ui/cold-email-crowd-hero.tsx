@@ -781,7 +781,7 @@ export function ColdEmailCrowdHero({
       <div className="hero">
         <span className="kick">
           <i aria-hidden="true" />
-          <span>Static analysis + local Ollama RAG</span>
+          <span>Static analysis + LLM-powered RAG</span>
         </span>
         <h1>
           <span className="ph p1">
@@ -796,7 +796,7 @@ export function ColdEmailCrowdHero({
         </h1>
         <p className="lead">
           {brand} scans your repository with radon, pylint, and AST heuristics, indexes chunks in
-          ChromaDB, and generates grounded refactoring diffs via local Ollama.
+          ChromaDB, and generates grounded refactoring diffs with a local or hosted LLM.
         </p>
         <div className="ctas">
           <a

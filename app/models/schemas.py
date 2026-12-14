@@ -75,6 +75,15 @@ class JobStatus(str, Enum):
     FAILED = "failed"
 
 
+class ServerConfig(BaseModel):
+    """What the UI needs to know about this server's limits (never secrets)."""
+
+    allow_local_path: bool
+    max_issues: int
+    max_python_files: int
+    demo_repo_url: str | None
+
+
 class AnalyzeRequest(BaseModel):
     """Request payload for starting a repository analysis."""
 

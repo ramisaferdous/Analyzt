@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
 from app.config import Settings, get_settings
-from app.models.schemas import AnalyzeRequest, JobResponse, JobStatus
+from app.models.schemas import AnalyzeRequest, JobResponse, JobStatus, ServerConfig
 from app.services.factory import build_pipeline
 from app.services.job_store import JobStore
 from app.services.pipeline import AnalysisPipeline, execute_analysis_job
@@ -24,6 +24,17 @@ def get_job_store(request: Request) -> JobStore:
 def get_pipeline(cfg: Annotated[Settings, Depends(get_settings)]) -> AnalysisPipeline:
     """Build the default AnalysisPipeline wired to local ChromaDB and Ollama."""
     return build_pipeline(cfg)
+
+
+@router.get("/config")
+def get_server_config(cfg: Annotated[Settings, Depends(get_settings)]) -> ServerConfig:
+    """Limits and defaults the UI adapts to, e.g. hiding local paths on a public server."""
+    return ServerConfig(
+        allow_local_path=cfg.allow_local_path,
+        max_issues=cfg.max_issues_for_llm,
+        max_python_files=cfg.max_python_files,
+        demo_repo_url=cfg.demo_repo_url,
+    )
 
 
 @router.post("/analyze", status_code=status.HTTP_202_ACCEPTED)

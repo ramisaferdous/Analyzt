@@ -1,4 +1,12 @@
-import type { AnalyzePayload, JobResponse } from "./types";
+import type { AnalyzePayload, JobResponse, ServerConfig } from "./types";
+
+export async function getServerConfig(): Promise<ServerConfig> {
+  const res = await fetch("/api/v1/config");
+  if (!res.ok) {
+    throw new Error(`Failed to load server config (${res.status})`);
+  }
+  return res.json();
+}
 
 export async function startAnalysis(payload: AnalyzePayload): Promise<JobResponse> {
   const res = await fetch("/api/v1/analyze", {

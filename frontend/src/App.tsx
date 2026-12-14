@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { getJobStatus, getMarkdownReportUrl, startAnalysis } from "./api";
+import { getJobStatus, getMarkdownReportUrl, getServerConfig, startAnalysis } from "./api";
 import { DiffViewer } from "./components/DiffViewer";
 import { ColdEmailCrowdHero } from "@/components/ui/cold-email-crowd-hero";
 import { withStableKeys } from "./keys";
-import type { Issue, IssueCategory, JobResponse } from "./types";
+import type { Issue, IssueCategory, JobResponse, ServerConfig } from "./types";
 
 const issueKey = (i: Issue) => `${i.file_path}:${i.line}:${i.tool}:${i.rule_id}`;
 
@@ -15,7 +15,24 @@ export default function App() {
   const [job, setJob] = useState<JobResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<"all" | IssueCategory>("all");
+  const [config, setConfig] = useState<ServerConfig | null>(null);
   const targetInputRef = useRef<HTMLInputElement>(null);
+
+  // A public server disables local paths: switch to repo mode and pre-fill its sample repo.
+  useEffect(() => {
+    getServerConfig()
+      .then((cfg) => {
+        setConfig(cfg);
+        setMaxIssues((n) => Math.min(n, cfg.max_issues));
+        if (!cfg.allow_local_path) {
+          setMode("repo");
+          setTarget(cfg.demo_repo_url ?? "");
+        }
+      })
+      .catch(() => setConfig(null)); // older server without /config: keep local defaults
+  }, []);
+
+  const allowLocal = config?.allow_local_path ?? true;
 
   function scrollToAnalyzer() {
     document.getElementById("analyzer")?.scrollIntoView({ behavior: "smooth" });
@@ -66,7 +83,7 @@ export default function App() {
         <header className="header">
         <div>
           <h1>Analyzt AI</h1>
-          <p className="muted">Static analysis and local Ollama RAG code review</p>
+          <p className="muted">Static analysis and LLM-powered (RAG) code review</p>
         </div>
         {job?.status === "completed" && (
           <a className="btn-secondary" href={getMarkdownReportUrl(job.job_id)} download>
@@ -76,25 +93,27 @@ export default function App() {
       </header>
 
       <form className="card form-grid" onSubmit={handleSubmit}>
-        <fieldset className="tabs">
-          <legend className="sr-only">Target source type</legend>
-          <button
-            type="button"
-            className={mode === "local" ? "tab active" : "tab"}
-            aria-pressed={mode === "local"}
-            onClick={() => setMode("local")}
-          >
-            Local Path
-          </button>
-          <button
-            type="button"
-            className={mode === "repo" ? "tab active" : "tab"}
-            aria-pressed={mode === "repo"}
-            onClick={() => setMode("repo")}
-          >
-            Git Repo URL
-          </button>
-        </fieldset>
+        {allowLocal && (
+          <fieldset className="tabs">
+            <legend className="sr-only">Target source type</legend>
+            <button
+              type="button"
+              className={mode === "local" ? "tab active" : "tab"}
+              aria-pressed={mode === "local"}
+              onClick={() => setMode("local")}
+            >
+              Local Path
+            </button>
+            <button
+              type="button"
+              className={mode === "repo" ? "tab active" : "tab"}
+              aria-pressed={mode === "repo"}
+              onClick={() => setMode("repo")}
+            >
+              Git Repo URL
+            </button>
+          </fieldset>
+        )}
 
         <label htmlFor="target-input" className="sr-only">
           {mode === "repo" ? "Git repository URL" : "Local directory path"}
@@ -109,6 +128,14 @@ export default function App() {
           aria-required="true"
           required
         />
+        {!allowLocal && (
+          <p className="muted">
+            Public GitHub repositories
+            {config?.max_python_files ? ` up to ${config.max_python_files} Python files` : ""}.
+            This free demo server is slow: a small repo takes about 2 minutes, and the first
+            request after a quiet period can take a minute longer while the server wakes up.
+          </p>
+        )}
 
         <div className="controls">
           <label htmlFor="min-complexity-input">
@@ -128,7 +155,7 @@ export default function App() {
               id="max-issues-input"
               type="number"
               min={1}
-              max={20}
+              max={config?.max_issues ?? 20}
               value={maxIssues}
               onChange={(e) => setMaxIssues(Number(e.target.value))}
             />
@@ -151,8 +178,10 @@ export default function App() {
       )}
       {isRunning && (
         <div className="banner info" role="status" aria-live="polite">
-          Job <code>{job?.job_id}</code> is <strong>{job?.status}</strong>, running analyzers and
-          Ollama RAG…
+          Job <code>{job?.job_id}</code> is <strong>{job?.status}</strong>:{" "}
+          {job && job.progress_total > 0
+            ? `generating AI suggestions (${job.progress_done}/${job.progress_total})…`
+            : "running static analysis (radon, pylint, duplication and SOLID checks)…"}
         </div>
       )}
 

@@ -42,6 +42,15 @@ export interface JobResponse {
   status: JobStatus;
   error: string | null;
   report: AnalysisReport | null;
+  progress_done: number;
+  progress_total: number;
+}
+
+export interface ServerConfig {
+  allow_local_path: boolean;
+  max_issues: number;
+  max_python_files: number;
+  demo_repo_url: string | null;
 }
 
 export interface AnalyzePayload {

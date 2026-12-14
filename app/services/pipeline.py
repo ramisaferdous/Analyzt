@@ -102,7 +102,10 @@ class AnalysisPipeline:
         chunks = chunk_directory(target_dir, max_chunk_lines=self.settings.max_chunk_lines)
         self.vector_store.index_chunks(collection_name, chunks)
 
-        issue_limit = max_issues if max_issues is not None else self.settings.max_issues_for_llm
+        # MAX_ISSUES_FOR_LLM is a server-side ceiling: a request may ask for fewer calls, not more.
+        issue_limit = self.settings.max_issues_for_llm
+        if max_issues is not None:
+            issue_limit = min(max_issues, issue_limit)
         groups = select_llm_targets(
             issues,
             chunks,

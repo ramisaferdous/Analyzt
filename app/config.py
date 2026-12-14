@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # Analyzing arbitrary server paths is only safe on a developer machine.
     # Set ALLOW_LOCAL_PATH=false for any publicly reachable deployment.
     allow_local_path: bool = True
+    # Public GitHub repo the UI pre-fills on a public deployment (optional).
+    demo_repo_url: str | None = None
 
     # Leave unset for the in-memory job store (local dev). Example for production:
     # postgresql+psycopg://user:password@postgres:5432/analyzt
