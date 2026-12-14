@@ -118,3 +118,24 @@ $env:INTEGRATION_DATABASE_URL = "postgresql+psycopg://analyzt:analyzt@localhost:
 ```
 
 > The integration test starts a Celery worker, which uses `fork`; on Windows run it inside WSL2 or Docker (it is skipped unless `RUN_INTEGRATION=1`).
+
+### Dependency lock files
+
+CI and the Docker image install Python packages from hash-pinned lock files, using prebuilt
+wheels only (`--only-binary :all: --require-hashes`), so every build gets the exact same,
+verified packages and no package setup scripts run at install time:
+
+| File | Contents | Used by |
+|---|---|---|
+| `requirements.txt` | runtime dependencies | `Dockerfile` |
+| `requirements-dev.txt` | runtime + dev tools (pytest, ruff, pip-audit) | CI |
+
+`pyproject.toml` stays the source of truth. After changing its dependencies, regenerate both
+files with [uv](https://docs.astral.sh/uv/) and commit them together:
+
+```powershell
+uv pip compile pyproject.toml --universal --python-version 3.10 --generate-hashes --only-binary :all: -o requirements.txt
+uv pip compile pyproject.toml --extra dev --universal --python-version 3.10 --generate-hashes --only-binary :all: -o requirements-dev.txt
+```
+
+For local development `pip install -e ".[dev]"` still works as before.

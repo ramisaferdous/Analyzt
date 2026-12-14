@@ -177,7 +177,7 @@ export function ColdEmailCrowdHero({
   data = DEFAULT_DATA,
   className = "",
   onStartAnalyze,
-}: ColdEmailCrowdHeroProps) {
+}: Readonly<ColdEmailCrowdHeroProps>) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -250,7 +250,8 @@ export function ColdEmailCrowdHero({
       p.h = p.w * 1.2;
       p.dir = rnd() < 0.5 ? 1 : -1;
       p.speed = 84 / (14 + rnd() * 26);
-      p.x = anywhere ? -4 + rnd() * 108 : p.dir > 0 ? -10 : 110;
+      const edge = p.dir > 0 ? -10 : 110;
+      p.x = anywhere ? -4 + rnd() * 108 : edge;
       p.v = 1;
       p.state = "walk";
       p.reached = false;
@@ -350,16 +351,16 @@ export function ColdEmailCrowdHero({
     };
 
     const hop = (p: (typeof P)[number]) => {
-      if (A) A(p.hp, { y: [0, -22, 0], scale: [1, 1.06, 1] }, { duration: 0.55, ease: [0.3, 0, 0.3, 1] });
+      A?.(p.hp, { y: [0, -22, 0], scale: [1, 1.06, 1] }, { duration: 0.55, ease: [0.3, 0, 0.3, 1] });
     };
     const bump = (k: number) => {
-      if (A) A(btile, { scale: [1, k, 1] }, { duration: 0.45, ease: [0.3, 0, 0.2, 1] });
+      A?.(btile, { scale: [1, k, 1] }, { duration: 0.45, ease: [0.3, 0, 0.2, 1] });
     };
     const hit = (c: string) => {
       if (frozen) return;
       const e = $("." + c);
       e.classList.remove("hit");
-      void e.offsetWidth;
+      e.getBoundingClientRect(); // force a reflow so the "hit" animation restarts
       e.classList.add("hit");
     };
 
@@ -439,8 +440,8 @@ export function ColdEmailCrowdHero({
       g.restore();
     };
 
-    function drawReach(s: (typeof S)[number], a: number, now: number, hx: number, hy: number) {
-      const p = s.p!;
+    // Quadratic curve from the beacon (W/2, BY) up to a walker's head at (hx, hy).
+    const reachCurve = (hx: number, hy: number) => {
       const P0 = [W / 2, BY];
       const P1 = [(P0[0] + hx) / 2, Math.min(BY, hy) - (24 + Math.abs(hx - P0[0]) * 0.07)];
       const B = (u: number) => {
@@ -459,95 +460,111 @@ export function ColdEmailCrowdHero({
         }
         g.stroke();
       };
+      return { B, seg };
+    };
+    type Curve = ReturnType<typeof reachCurve>;
 
+    const drawLockRing = (p: (typeof P)[number], a: number, now: number, hx: number, hy: number) => {
+      const R = p.w * 0.27;
+      const k = Math.min(1, a / 0.5);
+      const e = 1 - Math.pow(1 - k, 3);
+      g.save();
+      g.translate(hx, hy);
+      g.rotate(now * 1.2);
+      g.globalAlpha = 0.9 * k;
+      g.lineWidth = 2;
+      g.setLineDash([R * 0.5, R * 0.285]);
+      g.beginPath();
+      g.arc(0, 0, R * (2.2 - 1.2 * e), 0, 6.2832);
+      g.stroke();
+      g.restore();
+    };
+
+    const drawTrail = (a: number, now: number, { seg }: Curve) => {
+      g.save();
+      g.lineWidth = 1.2;
+      if (a < 3.75) {
+        g.globalAlpha = 0.55;
+        g.setLineDash([3, 6]);
+        g.lineDashOffset = -now * 24;
+        seg(0, Math.min(1, a / 0.6), 28);
+      } else {
+        g.globalAlpha = 0.35 * Math.min(1, (6.2 - a) / 0.4);
+        seg(0, 1, 28);
+      }
+      g.restore();
+    };
+
+    const drawBeam = (a: number, { B, seg }: Curve) => {
+      const u = ease((a - 2.9) / 0.85);
+      g.save();
+      g.shadowColor = al(0.8);
+      g.shadowBlur = 12;
+      for (let i = 0; i < 12; i++) {
+        const u1 = u - (0.44 * i) / 12;
+        const u0 = u - (0.44 * (i + 1)) / 12;
+        if (u1 <= 0) break;
+        const f = 1 - i / 12;
+        g.globalAlpha = f * 0.22;
+        g.lineWidth = 14 * f;
+        seg(Math.max(0, u0), u1, 3);
+        g.globalAlpha = f * 0.9;
+        g.lineWidth = 5 * f + 1;
+        seg(Math.max(0, u0), u1, 3);
+      }
+      g.restore();
+      const q = B(u);
+      const q2 = B(Math.min(1, u + 0.02));
+      const dx = q2[0] - q[0];
+      envelope(
+        q[0],
+        q[1],
+        Math.atan2(q2[1] - q[1], Math.abs(dx) || 1e-6) * (dx >= 0 ? 1 : -1) * 0.6,
+        Math.min(1, (a - 2.9) / 0.15),
+      );
+    };
+
+    const drawRipple = (p: (typeof P)[number], a: number, hx: number, hy: number) => {
+      const k = (a - 3.75) / 0.65;
+      const e = 1 - Math.pow(1 - k, 3);
+      g.save();
+      g.globalAlpha = 1 - k;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(hx, hy, p.w * 0.2 + e * p.w * 0.3, 0, 6.2832);
+      g.stroke();
+      g.restore();
+    };
+
+    const drawReturn = (a: number, { B }: Curve) => {
+      const u = 1 - ease((a - 5.3) / 0.7);
+      g.save();
+      const q = B(u);
+      g.globalAlpha = 1;
+      g.shadowColor = al(0.8);
+      g.shadowBlur = 12;
+      g.fillStyle = COL;
+      g.beginPath();
+      g.arc(q[0], q[1], 6, 0, 6.2832);
+      g.fill();
+      g.shadowBlur = 0;
+      g.fillStyle = "#f8fafc";
+      g.beginPath();
+      g.arc(q[0], q[1], 2.4, 0, 6.2832);
+      g.fill();
+      g.restore();
+    };
+
+    function drawReach(s: (typeof S)[number], a: number, now: number, hx: number, hy: number) {
+      const p = s.p!;
+      const curve = reachCurve(hx, hy);
       g.strokeStyle = COL;
       g.lineCap = "round";
-      if (a < 3.75) {
-        const R = p.w * 0.27;
-        const k = Math.min(1, a / 0.5);
-        const e = 1 - Math.pow(1 - k, 3);
-        g.save();
-        g.translate(hx, hy);
-        g.rotate(now * 1.2);
-        g.globalAlpha = 0.9 * k;
-        g.lineWidth = 2;
-        g.setLineDash([R * 0.5, R * 0.285]);
-        g.beginPath();
-        g.arc(0, 0, R * (2.2 - 1.2 * e), 0, 6.2832);
-        g.stroke();
-        g.restore();
-      }
-      if (a < 6.2) {
-        g.save();
-        g.lineWidth = 1.2;
-        if (a < 3.75) {
-          g.globalAlpha = 0.55;
-          g.setLineDash([3, 6]);
-          g.lineDashOffset = -now * 24;
-          seg(0, Math.min(1, a / 0.6), 28);
-        } else {
-          g.globalAlpha = 0.35 * Math.min(1, (6.2 - a) / 0.4);
-          seg(0, 1, 28);
-        }
-        g.restore();
-      }
-      if (a >= 2.9 && a < 3.75) {
-        const u = ease((a - 2.9) / 0.85);
-        g.save();
-        g.shadowColor = al(0.8);
-        g.shadowBlur = 12;
-        for (let i = 0; i < 12; i++) {
-          const u1 = u - (0.44 * i) / 12;
-          const u0 = u - (0.44 * (i + 1)) / 12;
-          if (u1 <= 0) break;
-          const f = 1 - i / 12;
-          g.globalAlpha = f * 0.22;
-          g.lineWidth = 14 * f;
-          seg(Math.max(0, u0), u1, 3);
-          g.globalAlpha = f * 0.9;
-          g.lineWidth = 5 * f + 1;
-          seg(Math.max(0, u0), u1, 3);
-        }
-        g.restore();
-        const q = B(u);
-        const q2 = B(Math.min(1, u + 0.02));
-        const dx = q2[0] - q[0];
-        envelope(
-          q[0],
-          q[1],
-          Math.atan2(q2[1] - q[1], Math.abs(dx) || 1e-6) * (dx >= 0 ? 1 : -1) * 0.6,
-          Math.min(1, (a - 2.9) / 0.15),
-        );
-      }
-      if (a >= 3.75 && a < 4.4) {
-        const k = (a - 3.75) / 0.65;
-        const e = 1 - Math.pow(1 - k, 3);
-        g.save();
-        g.globalAlpha = 1 - k;
-        g.lineWidth = 2.5;
-        g.beginPath();
-        g.arc(hx, hy, p.w * 0.2 + e * p.w * 0.3, 0, 6.2832);
-        g.stroke();
-        g.restore();
-      }
-      if (a >= 5.3 && a < 6) {
-        const u = 1 - ease((a - 5.3) / 0.7);
-        g.save();
-        const q = B(u);
-        g.globalAlpha = 1;
-        g.shadowColor = al(0.8);
-        g.shadowBlur = 12;
-        g.fillStyle = COL;
-        g.beginPath();
-        g.arc(q[0], q[1], 6, 0, 6.2832);
-        g.fill();
-        g.shadowBlur = 0;
-        g.fillStyle = "#f8fafc";
-        g.beginPath();
-        g.arc(q[0], q[1], 2.4, 0, 6.2832);
-        g.fill();
-        g.restore();
-      }
+      if (a < 3.75) drawLockRing(p, a, now, hx, hy);
+      if (a < 6.2) drawTrail(a, now, curve);
+      if (a >= 2.9 && a < 3.75) drawBeam(a, curve);
+      if (a >= 3.75 && a < 4.4) drawRipple(p, a, hx, hy);
+      if (a >= 5.3 && a < 6) drawReturn(a, curve);
     }
 
     let mx = 0;
@@ -557,10 +574,12 @@ export function ColdEmailCrowdHero({
     };
     addEventListener("pointermove", onMove);
 
-    function tick(now: number, dt: number, draw: boolean) {
+    const WALK_SPEED: Record<string, number> = { walk: 1, locked: 0.45 };
+
+    function moveWalkers(now: number, dt: number, draw: boolean) {
       mx += (tmx - mx) * Math.min(1, dt * 4);
       for (const p of P) {
-        const tv = p.state === "walk" ? 1 : p.state === "locked" ? 0.45 : 0;
+        const tv = WALK_SPEED[p.state] ?? 0;
         p.v += (tv - p.v) * Math.min(1, dt * 5);
         p.x += p.dir * p.speed * p.v * dt;
         if ((p.x > 111 || p.x < -11) && p.state === "walk") place(p, false);
@@ -571,88 +590,113 @@ export function ColdEmailCrowdHero({
           p.pe.style.transform = `translate3d(${(p.px - p.w / 2).toFixed(1)}px,${(-p.h / 2 + p.bob).toFixed(1)}px,0) rotate(${(s * 0.7 * p.v).toFixed(2)}deg)`;
         }
       }
+    }
+
+    // A signal's timeline: each step runs once, in order, when the signal's age passes its time.
+    type Signal = (typeof S)[number];
+    const STEPS: ReadonlyArray<readonly [number, (s: Signal, now: number) => void]> = [
+      [0.9, (s) => {
+        const d = s.d!;
+        s.box.className = "tbox";
+        s.box.innerHTML = `<span class="tg ${d.tc}">${d.tag}</span>${d.signal}`;
+        pop(s.box, true);
+      }],
+      [1.8, (s, now) => {
+        const d = s.d!;
+        comp = { d, t0: now, n: -1 };
+        clab.textContent = d.lab;
+        ctxt.textContent = "";
+        pop(cbox, true);
+      }],
+      [2.9, (s) => {
+        if (comp?.d === s.d!) {
+          pop(cbox, false);
+          comp = null;
+        }
+        bump(1.16);
+        hit("p1");
+      }],
+      [3.75, (s) => {
+        const p = s.p!;
+        p.state = "read";
+        p.reached = true;
+        p.img.style.filter = `drop-shadow(0 0 14px ${al(0.6)})`;
+        hop(p);
+      }],
+      [4.45, (s) => {
+        flip(s);
+        hit("p2");
+      }],
+      [6, (s) => {
+        bump(1.1);
+        s.p!.el.classList.add("done");
+      }],
+      [6.7, (s) => {
+        const p = s.p!;
+        pop(s.box, false);
+        p.state = "walk";
+        p.el.style.zIndex = String(Math.trunc(p.t));
+        p.img.style.transform = "none";
+        p.img.style.filter = `drop-shadow(0 0 8px ${al(0.45)})`;
+      }],
+    ];
+
+    function advance(s: Signal, a: number, now: number) {
+      while (s.st! < STEPS.length && a >= STEPS[s.st!][0]) {
+        const run = STEPS[s.st!][1];
+        s.st = s.st! + 1;
+        run(s, now);
+      }
+    }
+
+    // Lift a tooltip when it would overlap an older one.
+    const overlapsOlderTip = (s: Signal, hx: number) =>
+      S.some(
+        (o) =>
+          o !== s &&
+          o.p &&
+          o.t0! < s.t0! &&
+          Math.abs((o.hx ?? 0) - hx) < 340 &&
+          Math.abs((o.ty ?? 0) - s.ty!) < 46,
+      );
+
+    function drawSignal(s: Signal, a: number, now: number, dt: number) {
+      const p = s.p!;
+      const [hx, hy] = head(p);
+      s.hx = hx;
+      s.ty = hy - p.h * 0.21 - 14;
+      const lift = overlapsOlderTip(s, hx) ? -46 : 0;
+      s.ly = (s.ly ?? 0) + (lift - (s.ly ?? 0)) * Math.min(1, dt * 8);
+      s.tip.style.transform = `translate(${hx.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`;
+      drawReach(s, a, now, hx, hy);
+    }
+
+    function typeCompose(now: number) {
+      if (!comp) return;
+      const L = comp.d.line;
+      const n = Math.ceil(Math.min(1, (now - comp.t0) / 0.8) * L.length);
+      if (n !== comp.n) {
+        comp.n = n;
+        ctxt.textContent = L.slice(0, n);
+      }
+    }
+
+    function tick(now: number, dt: number, draw: boolean) {
+      moveWalkers(now, dt, draw);
       if (now >= nextAt) start(now);
       if (draw) g.clearRect(0, 0, W, H);
 
       for (const s of S) {
         if (!s.p) continue;
         const a = now - s.t0!;
-        const p = s.p;
-        const d = s.d!;
-        if (s.st! < 1 && a >= 0.9) {
-          s.st = 1;
-          s.box.className = "tbox";
-          s.box.innerHTML = `<span class="tg ${d.tc}">${d.tag}</span>${d.signal}`;
-          pop(s.box, true);
-        }
-        if (s.st! < 2 && a >= 1.8) {
-          s.st = 2;
-          comp = { d, t0: now, n: -1 };
-          clab.textContent = d.lab;
-          ctxt.textContent = "";
-          pop(cbox, true);
-        }
-        if (s.st! < 3 && a >= 2.9) {
-          s.st = 3;
-          if (comp && comp.d === d) {
-            pop(cbox, false);
-            comp = null;
-          }
-          bump(1.16);
-          hit("p1");
-        }
-        if (s.st! < 4 && a >= 3.75) {
-          s.st = 4;
-          p.state = "read";
-          p.reached = true;
-          p.img.style.filter = `drop-shadow(0 0 14px ${al(0.6)})`;
-          hop(p);
-        }
-        if (s.st! < 5 && a >= 4.45) {
-          s.st = 5;
-          flip(s);
-          hit("p2");
-        }
-        if (s.st! < 6 && a >= 6) {
-          s.st = 6;
-          bump(1.1);
-          p.el.classList.add("done");
-        }
-        if (s.st! < 7 && a >= 6.7) {
-          s.st = 7;
-          pop(s.box, false);
-          p.state = "walk";
-          p.el.style.zIndex = String(Math.trunc(p.t));
-          p.img.style.transform = "none";
-          p.img.style.filter = `drop-shadow(0 0 8px ${al(0.45)})`;
-        }
+        advance(s, a, now);
         if (a >= 7.1) {
           s.p = null;
           continue;
         }
-        if (draw) {
-          const [hx, hy] = head(p);
-          s.hx = hx;
-          s.ty = hy - p.h * 0.21 - 14;
-          let lift = 0;
-          for (const o of S) {
-            if (o !== s && o.p && o.t0! < s.t0! && Math.abs((o.hx ?? 0) - hx) < 340 && Math.abs((o.ty ?? 0) - s.ty) < 46) {
-              lift = -46;
-            }
-          }
-          s.ly = (s.ly ?? 0) + (lift - (s.ly ?? 0)) * Math.min(1, dt * 8);
-          s.tip.style.transform = `translate(${hx.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`;
-          drawReach(s, a, now, hx, hy);
-        }
+        if (draw) drawSignal(s, a, now, dt);
       }
-      if (comp) {
-        const L = comp.d.line;
-        const n = Math.ceil(Math.min(1, (now - comp.t0) / 0.8) * L.length);
-        if (n !== comp.n) {
-          comp.n = n;
-          ctxt.textContent = L.slice(0, n);
-        }
-      }
+      typeCompose(now);
     }
 
     let raf = 0;
@@ -737,7 +781,7 @@ export function ColdEmailCrowdHero({
       <div className="hero">
         <span className="kick">
           <i aria-hidden="true" />
-          Static analysis + local Ollama RAG
+          <span>Static analysis + local Ollama RAG</span>
         </span>
         <h1>
           <span className="ph p1">

@@ -2,11 +2,14 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { getJobStatus, getMarkdownReportUrl, startAnalysis } from "./api";
 import { DiffViewer } from "./components/DiffViewer";
 import { ColdEmailCrowdHero } from "@/components/ui/cold-email-crowd-hero";
-import type { IssueCategory, JobResponse } from "./types";
+import { withStableKeys } from "./keys";
+import type { Issue, IssueCategory, JobResponse } from "./types";
+
+const issueKey = (i: Issue) => `${i.file_path}:${i.line}:${i.tool}:${i.rule_id}`;
 
 export default function App() {
   const [mode, setMode] = useState<"local" | "repo">("local");
-  const [target, setTarget] = useState("D:\\Code-Analyzt\\app");
+  const [target, setTarget] = useState(String.raw`D:\Code-Analyzt\app`);
   const [minComplexity, setMinComplexity] = useState(6);
   const [maxIssues, setMaxIssues] = useState(3);
   const [job, setJob] = useState<JobResponse | null>(null);
@@ -73,7 +76,8 @@ export default function App() {
       </header>
 
       <form className="card form-grid" onSubmit={handleSubmit}>
-        <div className="tabs" role="group" aria-label="Target source type">
+        <fieldset className="tabs">
+          <legend className="sr-only">Target source type</legend>
           <button
             type="button"
             className={mode === "local" ? "tab active" : "tab"}
@@ -90,7 +94,7 @@ export default function App() {
           >
             Git Repo URL
           </button>
-        </div>
+        </fieldset>
 
         <label htmlFor="target-input" className="sr-only">
           {mode === "repo" ? "Git repository URL" : "Local directory path"}
@@ -101,14 +105,14 @@ export default function App() {
           type="text"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
-          placeholder={mode === "repo" ? "https://github.com/org/repo" : "D:\\path\\to\\project"}
+          placeholder={mode === "repo" ? "https://github.com/org/repo" : String.raw`D:\path\to\project`}
           aria-required="true"
           required
         />
 
         <div className="controls">
           <label htmlFor="min-complexity-input">
-            Min Complexity
+            <span>Min Complexity</span>
             <input
               id="min-complexity-input"
               type="number"
@@ -119,7 +123,7 @@ export default function App() {
             />
           </label>
           <label htmlFor="max-issues-input">
-            Max AI Suggestions
+            <span>Max AI Suggestions</span>
             <input
               id="max-issues-input"
               type="number"
@@ -178,8 +182,8 @@ export default function App() {
             {report.suggestions.length === 0 ? (
               <p className="muted">No AI refactoring suggestions were generated for this run.</p>
             ) : (
-              report.suggestions.map((s, idx) => (
-                <article key={idx} className="card suggestion">
+              withStableKeys(report.suggestions, (s) => issueKey(s.issue)).map(({ item: s, key }) => (
+                <article key={key} className="card suggestion">
                   <div className="suggestion-head">
                     <code>
                       {s.issue.file_path}:{s.issue.line}
@@ -228,8 +232,8 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredIssues.map((issue, i) => (
-                    <tr key={i}>
+                  {withStableKeys(filteredIssues, issueKey).map(({ item: issue, key }) => (
+                    <tr key={key}>
                       <td>
                         <span className={`badge ${issue.severity}`}>{issue.severity}</span>
                       </td>

@@ -1,3 +1,5 @@
+import { withStableKeys } from "../keys";
+
 interface DiffViewerProps {
   diff: string;
   fallbackCode?: string;
@@ -11,7 +13,7 @@ function lineClass(line: string): string {
   return "diff-ctx";
 }
 
-export function DiffViewer({ diff, fallbackCode }: DiffViewerProps) {
+export function DiffViewer({ diff, fallbackCode }: Readonly<DiffViewerProps>) {
   if (!diff.trim()) {
     return fallbackCode ? (
       <pre className="code-fallback">{fallbackCode}</pre>
@@ -20,14 +22,14 @@ export function DiffViewer({ diff, fallbackCode }: DiffViewerProps) {
     );
   }
 
-  const lines = diff.split("\n");
+  const lines = withStableKeys(diff.split("\n"), (line) => line);
   return (
-    <div className="diff-box" role="region" aria-label="Unified diff">
-      {lines.map((line, index) => (
-        <div key={index} className={`diff-line ${lineClass(line)}`}>
+    <section className="diff-box" aria-label="Unified diff">
+      {lines.map(({ item: line, key }) => (
+        <div key={key} className={`diff-line ${lineClass(line)}`}>
           <code>{line || " "}</code>
         </div>
       ))}
-    </div>
+    </section>
   );
 }

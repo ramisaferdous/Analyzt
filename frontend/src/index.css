@@ -141,6 +141,11 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
+  /* .tabs is a <fieldset>: drop the browser's default fieldset frame */
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
 
 .tab {
