@@ -29,7 +29,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - name: Install (hash-locked, wheels only)
-        run: python -m pip install --only-binary :all: --require-hashes -r requirements-dev.txt
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r requirements-dev.txt
       - name: Lint
         run: ruff check app tests
       - name: Unit tests
@@ -74,7 +75,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - name: Install (hash-locked, wheels only)
-        run: python -m pip install --only-binary :all: --require-hashes -r requirements-dev.txt
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r requirements-dev.txt
       - name: Integration tests
         run: python -m pytest tests/test_integration_stack.py -v
 
