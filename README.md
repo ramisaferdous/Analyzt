@@ -2,13 +2,15 @@
 
 [![CI](https://github.com/ramisaferdous/Analyzt/actions/workflows/ci.yml/badge.svg)](https://github.com/ramisaferdous/Analyzt/actions/workflows/ci.yml)
 
-AI-powered Python code-review assistant combining deterministic static analysis (`radon`, `pylint`, AST-based SOLID heuristics, and duplicate-block detection) with local RAG refactoring suggestions via **ChromaDB** and **Ollama**.
+**Live demo:** <https://analyzt.onrender.com> (free instance: the first visit after a quiet period takes about a minute to wake up). Deployment guide: [DEPLOY.md](DEPLOY.md).
+
+AI-powered Python code-review assistant combining deterministic static analysis (`radon`, `pylint`, AST-based SOLID heuristics, and duplicate-block detection) with RAG refactoring suggestions via **ChromaDB** and a pluggable LLM: local **Ollama** or a hosted OpenAI-compatible API such as **Gemini**.
 
 ## Features
 
 - **Static Analysis Engine:** Cyclomatic complexity (`radon`), lint/smells (`pylint`), duplicate-block detection, and AST-based SOLID checks (SRP, OCP, ISP).
 - **AST Code Chunker & RAG:** Splits Python files by function/class, indexes embeddings in ChromaDB (`nomic-embed-text`), and retrieves same-file + cross-file context for each issue.
-- **Local LLM Refactoring + Diffs:** Generates explanations and unified diffs via local Ollama without sending code to external APIs.
+- **LLM Refactoring + Diffs:** Generates explanations and unified diffs with local Ollama (code never leaves your machine) or any OpenAI-compatible API such as Gemini.
 - **React + TypeScript UI:** Submit local paths or Git URLs, monitor live job progress, filter findings, view color-coded diffs, and download Markdown reports.
 
 ## Local Development
@@ -49,6 +51,12 @@ Pull models into the Compose Ollama container once running:
 docker compose exec ollama ollama pull nomic-embed-text
 docker compose exec ollama ollama pull llama3.2:1b
 ```
+
+## Deploying
+
+The root `Dockerfile` builds a single image that serves both the API and the built frontend,
+listening on `$PORT` (default 8000). [`render.yaml`](render.yaml) deploys it to Render's free plan
+with Gemini as the LLM; [DEPLOY.md](DEPLOY.md) has the step-by-step guide and the free-plan limits.
 
 ## Choosing an LLM provider
 

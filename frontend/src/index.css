@@ -279,6 +279,72 @@ select:focus-visible {
   border: 1px solid var(--color-info-border);
 }
 
+.progress-banner {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.progress-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-title {
+  font-size: 1rem;
+}
+
+.progress-track {
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-rule);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background-color: var(--color-info-border);
+  transition: width 400ms ease;
+}
+
+.progress-track.indeterminate .progress-fill {
+  position: absolute;
+  width: 35%;
+  animation: progress-slide 1.6s ease-in-out infinite;
+}
+
+@keyframes progress-slide {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-track.indeterminate .progress-fill {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+.progress-detail {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-ink-2);
+}
+
 .banner.error {
   background-color: var(--color-error-bg);
   border: 1px solid var(--color-error-border);
@@ -348,6 +414,9 @@ select:focus-visible {
 }
 
 .badge {
+  display: inline-block;
+  white-space: nowrap;
+  line-height: 1.4;
   font-size: 0.75rem;
   padding: var(--space-2xs) var(--space-xs);
   border-radius: var(--radius-pill);
@@ -426,10 +495,19 @@ td {
   padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--color-rule);
   vertical-align: top;
+  /* break-word only splits a word that can't fit; "anywhere" let columns shrink until
+     short words like "High" or "Severity" were cut in half. */
+  overflow-wrap: break-word;
+}
+
+/* File paths have no spaces, so let them wrap at any character, but keep the column readable. */
+td.cell-location {
   overflow-wrap: anywhere;
+  min-width: 16ch;
 }
 
 th {
   color: var(--color-muted);
   font-weight: 600;
+  white-space: nowrap;
 }

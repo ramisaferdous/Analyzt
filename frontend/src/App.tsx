@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { getJobStatus, getMarkdownReportUrl, getServerConfig, startAnalysis } from "./api";
+import { AnalysisProgress } from "./components/AnalysisProgress";
 import { DiffViewer } from "./components/DiffViewer";
 import { ColdEmailCrowdHero } from "@/components/ui/cold-email-crowd-hero";
 import { withStableKeys } from "./keys";
@@ -16,6 +17,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<"all" | IssueCategory>("all");
   const [config, setConfig] = useState<ServerConfig | null>(null);
+  const [startedAt, setStartedAt] = useState(0);
   const targetInputRef = useRef<HTMLInputElement>(null);
 
   // A public server disables local paths: switch to repo mode and pre-fill its sample repo.
@@ -66,6 +68,7 @@ export default function App() {
           ? { repo_url: target.trim(), min_complexity: minComplexity, max_issues: maxIssues }
           : { local_path: target.trim(), min_complexity: minComplexity, max_issues: maxIssues };
       const created = await startAnalysis(payload);
+      setStartedAt(Date.now());
       setJob(created);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start analysis");
@@ -161,7 +164,7 @@ export default function App() {
             />
           </label>
           <button type="submit" className="btn-primary" disabled={isRunning}>
-            {isRunning ? `Analyzing (${job?.status})…` : "Analyze Code"}
+            {isRunning ? "Analyzing…" : "Analyze Code"}
           </button>
         </div>
       </form>
@@ -173,17 +176,10 @@ export default function App() {
       )}
       {job?.status === "failed" && (
         <div className="banner error" role="alert">
-          Job failed: {job.error}
+          Analysis failed: {job.error}
         </div>
       )}
-      {isRunning && (
-        <div className="banner info" role="status" aria-live="polite">
-          Job <code>{job?.job_id}</code> is <strong>{job?.status}</strong>:{" "}
-          {job && job.progress_total > 0
-            ? `generating AI suggestions (${job.progress_done}/${job.progress_total})…`
-            : "running static analysis (radon, pylint, duplication and SOLID checks)…"}
-        </div>
-      )}
+      {isRunning && job && <AnalysisProgress job={job} startedAt={startedAt} />}
 
       {report && (
         <>
@@ -270,7 +266,7 @@ export default function App() {
                       <td>
                         {issue.tool} (<code>{issue.rule_id}</code>)
                       </td>
-                      <td>
+                      <td className="cell-location">
                         <code>
                           {issue.file_path}:{issue.line}
                         </code>
