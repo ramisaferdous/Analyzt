@@ -1,0 +1,56 @@
+# Render Blueprint: one free web service running the root Dockerfile, which serves both the API
+# and the built React frontend. Step-by-step setup: DEPLOY.md.
+services:
+  - type: web
+    name: analyzt
+    runtime: docker
+    plan: free # 512 MB RAM, 0.1 CPU; sleeps after 15 minutes without traffic
+    region: oregon # can't be changed after creation; pick the one closest to you
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    # Deploy a commit only after its GitHub checks (CI) pass
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+
+      # Public server: analyze public Git URLs only, never the server's own files
+      - key: ALLOW_LOCAL_PATH
+        value: "false"
+      - key: DEMO_REPO_URL
+        value: https://github.com/pallets/itsdangerous
+
+      # Limits sized for the free plan. Measured under 512 MB / 0.1 CPU: one analysis peaks
+      # around 270 MiB, a small repo takes about 2 minutes and a medium one about 9.
+      - key: MAX_ACTIVE_JOBS
+        value: 1
+      - key: MAX_STORED_JOBS
+        value: 20
+      - key: MAX_PYTHON_FILES
+        value: 150
+      - key: MAX_ISSUES_FOR_LLM
+        value: 5
+      - key: PYLINT_TIMEOUT_SECONDS
+        value: 600
+      - key: CLONE_TIMEOUT_SECONDS
+        value: 120
+
+      # Gemini through its OpenAI-compatible API: one key for suggestions and embeddings
+      - key: LLM_PROVIDER
+        value: openai_compatible
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: LLM_MODEL
+        sync: false # asked for when you create the Blueprint; see DEPLOY.md
+      - key: LLM_API_KEY
+        sync: false # secret: asked for when you create the Blueprint
+      - key: EMBED_PROVIDER
+        value: openai_compatible
+      - key: EMBED_MODEL
+        value: gemini-embedding-001
