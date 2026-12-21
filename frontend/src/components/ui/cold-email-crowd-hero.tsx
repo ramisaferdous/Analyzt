@@ -10,29 +10,29 @@ import { animate, stagger } from "motion";
 const makeFileSvg = (name: string, ext: string, accent: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 144" fill="none">` +
-      `<rect x="12" y="10" width="96" height="122" rx="12" fill="#1e293b" stroke="#334155" stroke-width="2.5"/>` +
-      `<path d="M80 10v22a6 6 0 0 0 6 6h22" fill="#0f172a" stroke="#334155" stroke-width="2"/>` +
+      `<rect x="12" y="10" width="96" height="122" rx="12" fill="#ffffff" stroke="#cfcfcf" stroke-width="2.5"/>` +
+      `<path d="M80 10v22a6 6 0 0 0 6 6h22" fill="#f5f5f5" stroke="#cfcfcf" stroke-width="2"/>` +
       `<rect x="24" y="26" width="44" height="18" rx="5" fill="${accent}" opacity="0.22"/>` +
       `<text x="46" y="39" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="700" fill="${accent}">${ext}</text>` +
-      `<rect x="24" y="58" width="72" height="5" rx="2.5" fill="#475569"/>` +
-      `<rect x="24" y="70" width="56" height="5" rx="2.5" fill="#334155"/>` +
-      `<rect x="24" y="82" width="66" height="5" rx="2.5" fill="#334155"/>` +
-      `<rect x="24" y="94" width="42" height="5" rx="2.5" fill="#475569"/>` +
-      `<text x="60" y="118" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" font-weight="600" fill="#cbd5e1">${name}</text>` +
+      `<rect x="24" y="58" width="72" height="5" rx="2.5" fill="#cfcfcf"/>` +
+      `<rect x="24" y="70" width="56" height="5" rx="2.5" fill="#ebebeb"/>` +
+      `<rect x="24" y="82" width="66" height="5" rx="2.5" fill="#ebebeb"/>` +
+      `<rect x="24" y="94" width="42" height="5" rx="2.5" fill="#cfcfcf"/>` +
+      `<text x="60" y="118" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" font-weight="600" fill="#000102">${name}</text>` +
       `</svg>`,
   )}`;
 
 const PROJECT_FILES = [
-  makeFileSvg("main.py", ".py", "#60a5fa"),
-  makeFileSvg("routes.py", ".py", "#60a5fa"),
-  makeFileSvg("pipeline.py", ".py", "#38bdf8"),
-  makeFileSvg("chunker.py", ".py", "#818cf8"),
-  makeFileSvg("vector_store.py", ".py", "#34d399"),
-  makeFileSvg("llm_advisor.py", ".py", "#a78bfa"),
-  makeFileSvg("solid_analyzer.py", ".py", "#fbbf24"),
-  makeFileSvg("schemas.py", ".py", "#60a5fa"),
-  makeFileSvg("App.tsx", ".tsx", "#38bdf8"),
-  makeFileSvg("DiffViewer.tsx", ".tsx", "#34d399"),
+  makeFileSvg("main.py", ".py", "#000102"),
+  makeFileSvg("routes.py", ".py", "#000102"),
+  makeFileSvg("pipeline.py", ".py", "#1f6fa3"),
+  makeFileSvg("chunker.py", ".py", "#4a5cc0"),
+  makeFileSvg("vector_store.py", ".py", "#525252"),
+  makeFileSvg("llm_advisor.py", ".py", "#c62f35"),
+  makeFileSvg("solid_analyzer.py", ".py", "#9a6200"),
+  makeFileSvg("schemas.py", ".py", "#000102"),
+  makeFileSvg("App.tsx", ".tsx", "#1f6fa3"),
+  makeFileSvg("DiffViewer.tsx", ".tsx", "#525252"),
 ];
 
 export type Reach = {
@@ -90,9 +90,9 @@ const DEFAULT_DATA: Reach[] = [
 ];
 
 const CSS = `
-.rch{--base:oklch(16% 0.014 252);--c1:oklch(46% 0.17 256);--c2:oklch(52% 0.14 210);--c3:oklch(48% 0.15 280);--c4:oklch(42% 0.12 240);--ac:59,130,246;--route2:oklch(41% 0.17 256);--tint:oklch(25% 0.06 256);--rline:oklch(38% 0.12 256);--route:oklch(46% 0.17 256);--panel:oklch(21% 0.015 252);--ink:oklch(93% 0.008 252);--ink2:oklch(84% 0.01 252);--muted:oklch(72% 0.012 252)}
+.rch{--base:#edf9ff;--c1:#6f9fe6;--c2:#8accf2;--c3:#93a4ee;--c4:#a9dcf6;--ac:0,1,2;--route2:#2b2b2b;--tint:#ebebeb;--rline:#c5e4f7;--route:#000102;--panel:#f4fcff;--rule:#e4e4e4;--ink:#000102;--ink2:#3a3a3a;--muted:#525252}
 .rch,.rch *{box-sizing:border-box}
-.rch{position:relative;width:100%;height:780px;min-height:680px;overflow:hidden;background:var(--base);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;border-bottom:1px solid oklch(34% 0.015 252)}
+.rch{position:relative;width:100%;height:780px;min-height:680px;overflow:hidden;background:var(--base);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;border-bottom:1px solid var(--rule)}
 .rch a{color:inherit;text-decoration:none}
 .rch .bg{position:absolute;inset:0;overflow:hidden;background:var(--base)}
 .rch .bg i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.16;will-change:transform}
@@ -111,31 +111,31 @@ const CSS = `
 .rch .links a{opacity:.85;transition:opacity .2s}
 .rch .links a:hover{opacity:1}
 .rch .acts{display:flex;align-items:center;gap:8px}
-.rch .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid oklch(34% 0.015 252);background:oklch(21% 0.015 252 / .85);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;transition:background .2s,transform .2s}
-.rch .btn:hover{background:oklch(26% 0.015 252)}
-.rch .btn.pri{border-color:transparent;background:var(--route);color:oklch(97% 0.006 252);font-weight:600}
+.rch .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;transition:background .2s,transform .2s}
+.rch .btn:hover{background:#ebebeb}
+.rch .btn.pri{border-color:transparent;background:var(--route);color:#fff;font-weight:600}
 .rch .btn.pri:hover{background:var(--route2);transform:translateY(-1px)}
-.rch .btn:focus-visible,.rch .links a:focus-visible,.rch .brand:focus-visible{outline:2px solid oklch(75% 0.16 256);outline-offset:2px}
+.rch .btn:focus-visible,.rch .links a:focus-visible,.rch .brand:focus-visible{outline:2px solid var(--route);outline-offset:2px}
 .rch .hero{position:absolute;z-index:6;left:0;right:0;top:84px;text-align:center;padding:0 16px}
 .rch .kick{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--ink2)}
-.rch .kick i{width:6px;height:6px;border-radius:50%;background:oklch(75% 0.16 256)}
+.rch .kick i{width:6px;height:6px;border-radius:50%;background:var(--route)}
 .rch h1{margin:14px auto 0;font-size:clamp(2.25rem,5.5vw,4.25rem);line-height:1.08;letter-spacing:-0.03em;font-weight:700;text-wrap:balance;max-width:18ch}
 .rch h1 .w{display:inline-block}
-.rch h1 em{font-style:italic;color:oklch(75% 0.16 256)}
+.rch h1 em{font-style:italic;color:var(--route)}
 .rch .ph{position:relative;white-space:nowrap}
 .rch .ph::after{content:"";position:absolute;z-index:-1;left:-.04em;right:-.04em;bottom:.08em;height:.28em;border-radius:.08em;background:var(--rline);transform:scaleX(0);transform-origin:0 50%;opacity:0}
 .rch .ph.hit::after{animation:rch-mark 1.8s cubic-bezier(.5,0,.2,1)}
 .rch .ph.lit::after{transform:none;opacity:1}
 @keyframes rch-mark{0%{transform:scaleX(0);opacity:1}28%{transform:scaleX(1);opacity:1}76%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 .rch .lead{max-width:680px;margin:16px auto 0;font-size:16px;line-height:1.6;color:var(--muted);text-wrap:pretty}
-.rch .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:20px}
-.rch .beacon{position:absolute;z-index:5;left:50%;top:350px;width:54px;height:54px;margin-left:-27px}
-.rch .btile{width:100%;height:100%;border-radius:14px;background:var(--route);color:oklch(97% 0.006 252);display:grid;place-items:center;border:1px solid oklch(65% 0.15 256 / 0.4)}
+.rch .ctas{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:20px}
+.rch .beacon{flex:none;width:44px;height:44px}
+.rch .btile{width:100%;height:100%;border-radius:8px;background:var(--route);color:#fff;display:grid;place-items:center;border:1px solid var(--route2)}
 .rch .compose{position:absolute;z-index:5;left:50%;top:418px;pointer-events:none}
 .rch .cen{position:absolute;left:0;top:0;transform:translateX(-50%);width:max-content}
-.rch .cbox{display:flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 6px;border-radius:999px;background:var(--panel);color:var(--ink);border:1px solid oklch(34% 0.015 252);font-size:13px;white-space:nowrap;transform:scale(0);transform-origin:50% 0}
-.rch .cbox .lab{height:20px;padding:0 8px;border-radius:999px;background:var(--tint);color:oklch(84% 0.1 256);font:500 11px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.rch .caret{width:1.5px;height:14px;margin-left:-4px;background:oklch(75% 0.16 256);animation:rch-blink 1s steps(1) infinite}
+.rch .cbox{display:flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 6px;border-radius:999px;background:var(--panel);color:var(--ink);border:1px solid var(--rule);font-size:13px;white-space:nowrap;transform:scale(0);transform-origin:50% 0}
+.rch .cbox .lab{height:20px;padding:0 8px;border-radius:999px;background:var(--tint);color:#000102;font:500 11px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.rch .caret{width:1.5px;height:14px;margin-left:-4px;background:var(--route);animation:rch-blink 1s steps(1) infinite}
 @keyframes rch-blink{50%{opacity:0}}
 .rch .crowd{position:absolute;z-index:2;left:0;right:0;top:450px;height:320px;pointer-events:none}
 .rch .pw{position:absolute;left:0}
@@ -147,18 +147,17 @@ const CSS = `
 .rch .pw.done .ok{transform:scale(1)}
 .rch .tip{position:absolute;z-index:4;left:0;top:0;pointer-events:none;will-change:transform}
 .rch .tip .cen{top:auto;bottom:0}
-.rch .tbox{position:relative;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 8px;border-radius:10px;background:var(--panel);color:var(--ink);border:1px solid oklch(34% 0.015 252);font-size:13px;font-weight:600;white-space:nowrap;transform:scale(0);transform-origin:50% 100%}
-.rch .tbox::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-5px;background:var(--panel);border-right:1px solid oklch(34% 0.015 252);border-bottom:1px solid oklch(34% 0.015 252);transform:rotate(45deg)}
+.rch .tbox{position:relative;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 8px;border-radius:10px;background:var(--panel);color:var(--ink);border:1px solid var(--rule);font-size:13px;font-weight:600;white-space:nowrap;transform:scale(0);transform-origin:50% 100%}
+.rch .tbox::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-5px;background:var(--panel);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);transform:rotate(45deg)}
 .rch .tbox.reply{font-weight:500}
 .rch .tg{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:600}
-.rch .tg.caution{color:oklch(92% 0.05 85);background:oklch(34% 0.09 75)}
-.rch .tg.route{color:oklch(87% 0.1 150);background:oklch(28% 0.08 150)}
-.rch .tg.plain{color:oklch(91% 0.04 256);background:oklch(30% 0.09 256)}
+.rch .tg.caution{color:#6b4300;background:#fde7b8}
+.rch .tg.route{color:#14532d;background:#d3f0dc}
+.rch .tg.plain{color:#000102;background:#ebebeb}
 @media (max-width:768px){
   .rch{height:640px;min-height:600px}
   .rch .links{display:none}
   .rch .hero{top:76px}
-  .rch .beacon{top:340px}
   .rch .compose{top:404px}
   .rch .crowd{top:430px;height:210px}
 }
@@ -211,10 +210,9 @@ export function ColdEmailCrowdHero({
     const ro = new ResizeObserver(size);
     ro.observe(root);
 
-    const AC = getComputedStyle(root).getPropertyValue("--ac").trim() || "59,130,246";
+    const AC = getComputedStyle(root).getPropertyValue("--ac").trim() || "0,1,2";
     const COL = `rgb(${AC})`;
     const al = (o: number) => `rgba(${AC},${o})`;
-    const BY = 377;
     const TOP = 450;
     const BH = 320;
 
@@ -316,6 +314,15 @@ export function ColdEmailCrowdHero({
     });
 
     const btile = $(".btile");
+    // Centre of the icon tile, where the arcs start. Read once per frame so it follows the layout.
+    let bx = W / 2;
+    let by = 0;
+    const locateBeacon = () => {
+      const r = root.getBoundingClientRect();
+      const b = btile.getBoundingClientRect();
+      bx = b.left + b.width / 2 - r.left;
+      by = b.top + b.height / 2 - r.top;
+    };
     const cbox = $(".cbox");
     const clab = $(".cbox .lab");
     const ctxt = $(".cbox .txt");
@@ -423,7 +430,7 @@ export function ColdEmailCrowdHero({
       g.setLineDash([]);
       g.shadowColor = al(0.55);
       g.shadowBlur = 14;
-      g.fillStyle = "#1e293b";
+      g.fillStyle = "#ffffff";
       g.strokeStyle = COL;
       g.lineWidth = 2;
       g.lineJoin = "round";
@@ -440,10 +447,10 @@ export function ColdEmailCrowdHero({
       g.restore();
     };
 
-    // Quadratic curve from the beacon (W/2, BY) up to a walker's head at (hx, hy).
+    // Quadratic curve from the beacon (bx, by) up to a walker's head at (hx, hy).
     const reachCurve = (hx: number, hy: number) => {
-      const P0 = [W / 2, BY];
-      const P1 = [(P0[0] + hx) / 2, Math.min(BY, hy) - (24 + Math.abs(hx - P0[0]) * 0.07)];
+      const P0 = [bx, by];
+      const P1 = [(P0[0] + hx) / 2, Math.min(by, hy) - (24 + Math.abs(hx - P0[0]) * 0.07)];
       const B = (u: number) => {
         const v = 1 - u;
         return [
@@ -548,7 +555,7 @@ export function ColdEmailCrowdHero({
       g.arc(q[0], q[1], 6, 0, 6.2832);
       g.fill();
       g.shadowBlur = 0;
-      g.fillStyle = "#f8fafc";
+      g.fillStyle = "#ffffff";
       g.beginPath();
       g.arc(q[0], q[1], 2.4, 0, 6.2832);
       g.fill();
@@ -682,6 +689,7 @@ export function ColdEmailCrowdHero({
     }
 
     function tick(now: number, dt: number, draw: boolean) {
+      if (draw) locateBeacon();
       moveWalkers(now, dt, draw);
       if (now >= nextAt) start(now);
       if (draw) g.clearRect(0, 0, W, H);
@@ -811,19 +819,16 @@ export function ColdEmailCrowdHero({
           >
             Start analyzing
           </a>
-          <a className="btn" href="#findings">
-            View findings below
-          </a>
+          <div className="beacon" aria-hidden="true">
+            <div className="btile">
+              <Sparkles size={20} aria-hidden="true" />
+            </div>
+          </div>
         </div>
       </div>
       <div className="crowd" aria-hidden="true" />
       <div aria-hidden="true">
         <canvas className="fx" />
-      </div>
-      <div className="beacon" aria-hidden="true">
-        <div className="btile">
-          <Sparkles size={24} aria-hidden="true" />
-        </div>
       </div>
       <div className="compose" aria-hidden="true">
         <div className="cen">
